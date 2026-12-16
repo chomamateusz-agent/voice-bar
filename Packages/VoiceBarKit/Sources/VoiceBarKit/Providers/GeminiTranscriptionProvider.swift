@@ -13,11 +13,7 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
     public func transcribe(audio: AudioPayload, language: TranscriptionLanguage) async throws -> Transcript {
         var generationConfig: [String: Any] = ["temperature": 0]
         if isTranscriptionModel {
-            var transcriptionConfig: [String: String] = [:]
-            if let code = language.isoCode {
-                transcriptionConfig["languageCode"] = code
-            }
-            generationConfig["audioTranscriptionConfig"] = transcriptionConfig
+            generationConfig["audioTranscriptionConfig"] = ["languageCodes": language.isoCode.map { [$0] } ?? []]
         }
         let instruction = if language == .auto {
             "Przepisz nagranie dosłownie w wykrytym języku. Zwróć wyłącznie transkrypcję, bez komentarzy."

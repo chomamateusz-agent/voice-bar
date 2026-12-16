@@ -49,11 +49,48 @@ import Testing
         #expect(machine.state == .ready(idleDeadline: done.addingTimeInterval(300)))
     }
 
-    @Test func secondStartWhileRecordingIsIgnored() {
+    @Test func repeatedStartForSameRequestIsIgnored() {
         var machine = activeMachine()
         _ = machine.handle(command(.start))
-        #expect(machine.handle(command(.start, UUID())).isEmpty)
+        #expect(machine.handle(command(.start)).isEmpty)
         #expect(machine.snapshot.requestID == id)
+    }
+
+    @Test func startForNewRequestSupersedesRecording() {
+        var machine = activeMachine()
+        _ = machine.handle(command(.start))
+        let next = UUID()
+        #expect(machine.handle(command(.start, next)) == [.discardCapture, .startCapture(requestID: next)])
+        #expect(machine.state == .recording(requestID: next, startedAt: t0.addingTimeInterval(1)))
+    }
+
+    @Test func startWhileTranscribingCancelsPreviousRequest() {
+        var machine = activeMachine()
+        _ = machine.handle(command(.start))
+        _ = machine.handle(command(.stop))
+        let next = UUID()
+        #expect(machine.handle(command(.start, next)) == [.cancelTranscription(requestID: id), .startCapture(requestID: next)])
+        #expect(machine.snapshot.requestID == next)
+        #expect(machine.handle(.transcriptionFinished(requestID: id, text: "stare", at: t0)).isEmpty)
+    }
+
+    @Test func activationFailureMovesReadySessionToError() {
+        var machine = activeMachine()
+        let effects = machine.handle(.recordingFailed(message: "Mikrofon", at: t0))
+        #expect(effects == [.scheduleIdleTimer(deadline: t0.addingTimeInterval(300))])
+        #expect(machine.state == .error(requestID: nil, message: "Mikrofon", idleDeadline: t0.addingTimeInterval(300)))
+        #expect(machine.handle(command(.start)) == [.startCapture(requestID: id)])
+    }
+
+    @Test func idleTimeoutChangeReschedulesReadyDeadline() {
+        var machine = activeMachine()
+        let now = t0.addingTimeInterval(10)
+        #expect(machine.handle(.idleTimeoutChanged(60, at: now)) == [.scheduleIdleTimer(deadline: now.addingTimeInterval(60))])
+        #expect(machine.state == .ready(idleDeadline: now.addingTimeInterval(60)))
+
+        _ = machine.handle(command(.start))
+        #expect(machine.handle(.idleTimeoutChanged(120, at: now)).isEmpty)
+        #expect(machine.idleTimeout == 120)
     }
 
     @Test func stopAndCancelWithForeignIDAreIgnored() {

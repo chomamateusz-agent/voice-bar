@@ -73,6 +73,15 @@ public final class FailedTakeStore: Sendable {
         try lock.withLock { try removeFile() }
     }
 
+    public func clear(requestID: UUID) throws {
+        try lock.withLock {
+            guard let data = try? Data(contentsOf: file),
+                  let take = try? JSONDecoder().decode(FailedTake.self, from: data),
+                  take.metadata.requestID == requestID else { return }
+            try removeFile()
+        }
+    }
+
     private func removeFile() throws {
         do {
             try FileManager.default.removeItem(at: file)

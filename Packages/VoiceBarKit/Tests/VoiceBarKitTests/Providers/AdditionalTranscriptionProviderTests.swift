@@ -110,9 +110,8 @@ struct GeminiTranscriptionProviderTests {
         let config = try #require(body["generationConfig"] as? [String: Any])
         #expect(config["temperature"] as? Int == 0)
         if model.hasPrefix("gemini-transcribe") {
-            let transcriptionConfig = try #require(config["audioTranscriptionConfig"] as? [String: String])
-            #expect(transcriptionConfig["languageCode"] == language.isoCode)
-            #expect(transcriptionConfig.count == (language == .auto ? 0 : 1))
+            let transcriptionConfig = try #require(config["audioTranscriptionConfig"] as? [String: [String]])
+            #expect(transcriptionConfig == ["languageCodes": language.isoCode.map { [$0] } ?? []])
         } else {
             #expect(config["audioTranscriptionConfig"] == nil)
         }

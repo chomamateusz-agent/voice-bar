@@ -48,7 +48,10 @@ public struct InsertionUndo: Equatable, Sendable {
 
     public mutating func undo(contextBefore: String?) -> Int? {
         defer { lastInserted = nil }
-        guard let inserted = lastInserted, let context = contextBefore, context.hasSuffix(inserted) else { return nil }
-        return inserted.count
+        guard let inserted = lastInserted, let context = contextBefore else { return nil }
+        let contextStillEndsWithInsertion = context.hasSuffix(inserted)
+            || (!context.isEmpty && inserted.hasSuffix(context))
+            || (context.isEmpty && inserted.hasSuffix("\n"))
+        return contextStillEndsWithInsertion ? inserted.count : nil
     }
 }

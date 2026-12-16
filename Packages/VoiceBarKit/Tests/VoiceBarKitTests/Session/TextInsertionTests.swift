@@ -42,4 +42,24 @@ import Testing
         var undo = InsertionUndo()
         #expect(undo.undo(contextBefore: "cokolwiek") == nil)
     }
+
+    @Test func undoAcceptsTruncatedContext() {
+        var undo = InsertionUndo()
+        undo.record(" Druga część długiego zdania.")
+        #expect(undo.undo(contextBefore: "część długiego zdania.") == 29)
+    }
+
+    @Test func undoAcceptsInsertionEndingWithNewline() {
+        var undo = InsertionUndo()
+        undo.record("Cześć\n")
+        #expect(undo.undo(contextBefore: "") == 6)
+    }
+
+    @Test func undoRejectsUnrelatedContext() {
+        var undo = InsertionUndo()
+        undo.record("Cześć")
+        #expect(undo.undo(contextBefore: "inny tekst") == nil)
+        undo.record("Cześć")
+        #expect(undo.undo(contextBefore: "") == nil)
+    }
 }

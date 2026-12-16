@@ -105,8 +105,6 @@ targets:
       properties:
         com.apple.security.application-groups:
           - $(VB_APP_GROUP)
-        keychain-access-groups:
-          - $(AppIdentifierPrefix)$(VB_KEYCHAIN_GROUP_SUFFIX)
 
   VoiceBarWidgets:
     type: app-extension

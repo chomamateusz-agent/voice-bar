@@ -33,7 +33,7 @@ public struct OpenAICompatibleTranscriptionProvider: TranscriptionProvider {
         request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
         request.httpBody = form.finalized()
 
-        let data = try await http.sendExpectingSuccess(request)
+        let data = try await http.sendExpectingSuccess(request, redacting: configuration.apiKey)
         guard let decoded = try? JSONDecoder().decode(TranscriptionResponse.self, from: data) else {
             throw TranscriptionError.invalidResponse
         }
@@ -43,7 +43,7 @@ public struct OpenAICompatibleTranscriptionProvider: TranscriptionProvider {
     }
 
     public func testConnection() async throws {
-        _ = try await http.sendExpectingSuccess(authorizedRequest(path: "models", method: "GET"))
+        _ = try await http.sendExpectingSuccess(authorizedRequest(path: "models", method: "GET"), redacting: configuration.apiKey)
     }
 
     private var usesLanguageList: Bool {
