@@ -27,7 +27,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 4. [x] M6: VoiceBarKit (PR #2) (providery, Keychain, IPC, sesja) + testy.
 5. [x] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding — PR #3 scalony `5c7dabc`.
 6. [x] M6: weryfikacja na Symulatorze (11 zrzutów w `docs/screens/`), przegląd Opus 5.5 + gpt-6.1-sol (runda 1, poprawione); `make test` na M6: 124 testy zielone. Raport końcowy wykonawcy 2026-12-16 ~20:20. PR #4 (tylko stan wykonawcy) czeka na runner (rerun 49876620821).
-7. [~] M1: pipeline `make testflight`/`make archive-check` — PR #5. Dalej: potwierdzenie bundle ID przez właściciela → `IDENTITY_IS_PLACEHOLDER = NO` → `make archive-check` → właściciel zakłada rekord w ASC → `make testflight`.
+7. [~] M1: pipeline `make testflight`/`make archive-check` — PR #5 scalony; PR #4 scalony `19bf951`. Dalej: potwierdzenie bundle ID przez właściciela → `IDENTITY_IS_PLACEHOLDER = NO` → `make archive-check` → właściciel zakłada rekord w ASC → `make testflight`.
 8. [ ] Raport końcowy dla właściciela (deck) po pierwszym buildzie w TestFlight.
 
 Nieprzetestowane: transkrypcja z prawdziwym kluczem API, wstawianie/cofanie realnego wyniku, wypełniona historia (do sprawdzenia na urządzeniu z TestFlight).
