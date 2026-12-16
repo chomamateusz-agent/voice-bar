@@ -1,0 +1,5 @@
+#include "Identity.xcconfig"
+#include "Version.xcconfig"
+
+DEVELOPMENT_TEAM = $(VB_TEAM_ID)
+CODE_SIGN_STYLE = Automatic
