@@ -14,16 +14,24 @@ messages or chat. M6 never receives them in v1.
 
 Same pattern as the other fleet apps: `make testflight` sources `~/.appstoreconnect/asc.env`
 (API key id, issuer id, key path, team id) on the release host, archives with automatic signing
-through the API key (`-allowProvisioningUpdates -authenticationKey*`) and uploads.
+through the API key (`-allowProvisioningUpdates -authenticationKey*`), checks that the app and
+both extensions in the exported IPA are signed into the App Group, and uploads with `altool`.
+`make archive-check` does the same without the upload. `scripts/appstore-upload.sh` refuses
+while the identity is a placeholder, when `--confirm` differs from `VB_APP_BUNDLE_ID`, when
+`TEAM_ID` differs from `VB_TEAM_ID`, or when the API key is readable by other users or sits in a
+served folder or the repository.
 
-Before the first upload:
+First upload:
 
-1. The owner confirms the bundle ID (the first upload fixes it for good); then
+1. The owner confirms the bundle ID (the app record fixes it for good); then
    `IDENTITY_IS_PLACEHOLDER = NO` in `Config/Identity.xcconfig`.
-2. The App Store Connect app record exists for `pl.coderoad.voicebar` (App IDs for the app,
-   keyboard and widgets extensions with the App Group and Keychain sharing capabilities are
-   created by automatic signing; the app record is created once in App Store Connect).
-3. `make bump` raises the build number.
+2. `make archive-check` on M1: automatic signing registers the App IDs for the app, keyboard and
+   widgets with the App Group and Keychain sharing capabilities, and the IPA is verified.
+3. The owner creates the app record once in App Store Connect (Apps → New App, iOS, bundle ID
+   `pl.coderoad.voicebar`); the API cannot create app records.
+4. `make testflight` on M1.
+
+Every later upload: `make bump`, merge, then `make testflight`.
 
 ## Optional: signing on mac-mini-m6 later
 
