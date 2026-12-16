@@ -20,8 +20,8 @@ final class DictationCoordinator {
     let history: HistoryStore?
     let failedTakes: FailedTakeStore?
 
-    @ObservationIgnored private let ipc: HostIPCServer?
-    @ObservationIgnored private let liveActivity = LiveActivityController()
+    private let ipc: HostIPCServer?
+    private let liveActivity = LiveActivityController()
     @ObservationIgnored private var machine: SessionMachine
     @ObservationIgnored private var capture: AudioCapture?
     @ObservationIgnored private var observation: DarwinNotifier.Observation?
@@ -31,7 +31,7 @@ final class DictationCoordinator {
     @ObservationIgnored private var lastLevelPublish = Date.distantPast
     @ObservationIgnored private var handledCommandID: UUID?
 
-    private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "session")
+    nonisolated private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "session")
     private static let minimumTakeDuration: TimeInterval = 0.3
     private static let staleCommandAge: TimeInterval = 15
 
