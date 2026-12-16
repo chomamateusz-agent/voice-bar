@@ -1,0 +1,42 @@
+# VoiceBar — stan prac
+
+Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90f944a9-fbfb-4b44-89c6-c88bb8d3c418`).
+
+## Owner facts
+
+- Klasa SIL-1 (lokalna aplikacja iOS, klucze API użytkownika w Keychain, bez backendu).
+- Repo publiczne `chomamateusz-agent/voice-bar`, licencja FSL-1.1-ALv2 (Amazing Company sp. z o.o.).
+
+## Podział ról
+
+- `mac-mini-m6`: development, testy jednostkowe, build i weryfikacja UI na iOS Simulator. Bez certyfikatów i bez klucza ASC.
+- `mac-pro-m1`: podpisane archiwum + wysyłka na TestFlight (cert Apple Distribution 7YZRN7B3UC i klucz API ASC już tu są; wzorzec `make testflight` jak w aeola).
+- Sekrety nigdy przez T3/git/czat. Ewentualny podpis na M6 później: procedura w `docs/release.md` (nowy CSR rodzi się na M6).
+
+## Środowisko M1 (2026-12-16)
+
+- macOS 27.0.1, Xcode 27.2 (27B52), iOS SDK 27.2, runtime'y Simulator iOS 26.4 / 27.2.
+- xcodegen: jest; fastlane: brak (niepotrzebny — xcodebuild + klucz API ASC).
+- Tożsamości: Apple Development (Created via API), Apple Distribution: AMAZING COMPANY SP Z O O (7YZRN7B3UC).
+
+## Fazy
+
+1. [x] Repo + spec (`docs/spec-v1.md`) + zasady (`CLAUDE.md`) + release (`docs/release.md`).
+2. [ ] M6: inspekcja środowiska (Xcode/xcodegen/symulatory), klon + projekt T3.
+3. [ ] M6: szkielet XcodeGen (4 targety + testy), `make test` zielone.
+4. [ ] M6: VoiceBarKit (providery, Keychain, IPC, sesja) + testy.
+5. [ ] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
+6. [ ] M6: weryfikacja UI na Symulatorze (device_*), przegląd kodu (Opus 5.5 + gpt-6.1-sol).
+7. [ ] M1: potwierdzenie bundle ID przez właściciela → rekord w ASC → `make testflight`.
+
+## Decyzje podjęte za Ciebie
+
+1. Bundle ID `pl.coderoad.voicebar` (+ `.keyboard`, `.widgets`), App Group `group.pl.coderoad.voicebar` — konwencja floty (aeola, opencaptions, testflock) zamiast przykładowego `com.amazingcompany.voicebar`. Do pierwszego uploadu w xcconfig flaga placeholder. Cofnięcie: „cofnij bundle ID” → `com.amazingcompany.voicebar`.
+2. Podpis i TestFlight tylko z M1; M6 bez certyfikatów w v1. Cofnięcie: „cofnij podpis tylko na M1” → procedura z `docs/release.md`.
+3. Deployment target iOS 18.0, Swift 6, XcodeGen, bez fastlane. Cofnięcie: „cofnij iOS 18” (np. iOS 26).
+4. Domyślny provider ElevenLabs `scribe_v2`, AI Enhancement domyślnie wyłączony, timeout sesji w tle 5 min. Cofnięcie: „cofnij domyślne ustawienia”.
+5. Licencja skopiowana 1:1 z testflock (FSL-1.1-ALv2, Copyright 2026 Amazing Company sp. z o.o.).
+
+## Uruchomienia
+
+(id zadań/wątków na M6 dopisywane tutaj)
