@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AppIdentity {
-    public static let isPlaceholder = true
+    public static let isPlaceholder = false
     public static let teamID = "7YZRN7B3UC"
     public static let appBundleID = "pl.coderoad.voicebar"
     public static let keyboardBundleID = "pl.coderoad.voicebar.keyboard"
