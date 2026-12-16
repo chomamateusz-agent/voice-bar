@@ -81,7 +81,7 @@ final class KeyboardBarView: UIView {
     }
 
     private func build() {
-        statusLabel.font = .preferredFont(forTextStyle: .footnote)
+        statusLabel.font = .preferredFont(forTextStyle: .caption2)
         statusLabel.adjustsFontForContentSizeCategory = true
         statusLabel.numberOfLines = 2
         statusLabel.isUserInteractionEnabled = true
@@ -94,10 +94,17 @@ final class KeyboardBarView: UIView {
         statusStack.axis = .vertical
         statusStack.spacing = 4
 
-        let center = UIStackView(arrangedSubviews: [micButton, statusStack, cancelButton])
-        center.axis = .horizontal
+        nextKeyboardButton.configuration?.imagePlacement = .top
+        nextKeyboardButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let micControls = UIStackView(arrangedSubviews: [micButton, cancelButton])
+        micControls.spacing = 4
+        micControls.alignment = .center
+
+        let center = UIStackView(arrangedSubviews: [micControls, statusStack])
+        center.axis = .vertical
         center.alignment = .center
-        center.spacing = 10
+        center.spacing = 4
 
         let leading = UIStackView(arrangedSubviews: [globeButton, nextKeyboardButton, undoButton])
         let trailing = UIStackView(arrangedSubviews: [backspaceButton, returnButton])
@@ -161,7 +168,7 @@ final class KeyboardBarView: UIView {
 
 final class MicButton: UIButton {
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private static let diameter: CGFloat = 56
+    private static let diameter: CGFloat = 48
 
     init() {
         super.init(frame: .zero)
