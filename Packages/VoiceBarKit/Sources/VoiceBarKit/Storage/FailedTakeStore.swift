@@ -46,7 +46,7 @@ public final class FailedTakeStore: Sendable {
             let data = try JSONEncoder().encode(FailedTake(audio: audio, metadata: metadata))
             var options: Data.WritingOptions = [.atomic]
             #if os(iOS)
-            options.insert(.completeUntilFirstUserAuthentication)
+            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
             #endif
             try data.write(to: file, options: options)
         }
