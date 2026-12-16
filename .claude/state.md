@@ -25,9 +25,12 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 2. [x] M6: klon + projekt T3 `mcp:ebbbf146-23ab-42b2-8ec7-170ac00e8f4a` gotowe; inspekcja środowiska = faza 0 wykonawcy.
 3. [x] M6: szkielet (PR #1, CI zielone: kit + app na runnerze xcode-27) XcodeGen (4 targety + testy), `make test` zielone.
 4. [x] M6: VoiceBarKit (PR #2) (providery, Keychain, IPC, sesja) + testy.
-5. [~] M6: klawiatura (PR #3), aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
-6. [ ] M6: weryfikacja UI na Symulatorze (device_*), przegląd kodu (Opus 5.5 + gpt-6.1-sol).
-7. [ ] M1: potwierdzenie bundle ID przez właściciela → rekord w ASC → `make testflight`.
+5. [x] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding — PR #3 scalony `5c7dabc`.
+6. [x] M6: weryfikacja na Symulatorze (11 zrzutów w `docs/screens/`), przegląd Opus 5.5 + gpt-6.1-sol (runda 1, poprawione); `make test` na M6: 124 testy zielone. Raport końcowy wykonawcy 2026-12-16 ~20:20. PR #4 (tylko stan wykonawcy) czeka na runner (rerun 49876620821).
+7. [~] M1: pipeline `make testflight`/`make archive-check` — PR #5. Dalej: potwierdzenie bundle ID przez właściciela → `IDENTITY_IS_PLACEHOLDER = NO` → `make archive-check` → właściciel zakłada rekord w ASC → `make testflight`.
+8. [ ] Raport końcowy dla właściciela (deck) po pierwszym buildzie w TestFlight.
+
+Nieprzetestowane: transkrypcja z prawdziwym kluczem API, wstawianie/cofanie realnego wyniku, wypełniona historia (do sprawdzenia na urządzeniu z TestFlight).
 
 ## Decyzje podjęte za Ciebie
 
@@ -35,7 +38,13 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 2. Podpis i TestFlight tylko z M1; M6 bez certyfikatów w v1. Cofnięcie: „cofnij podpis tylko na M1” → procedura z `docs/release.md`.
 3. Deployment target iOS 18.0, Swift 6, XcodeGen, bez fastlane. Cofnięcie: „cofnij iOS 18” (np. iOS 26).
 4. Domyślny provider ElevenLabs `scribe_v2`, AI Enhancement domyślnie wyłączony, timeout sesji w tle 5 min. Cofnięcie: „cofnij domyślne ustawienia”.
-5. Licencja skopiowana 1:1 z testflock (FSL-1.1-ALv2, Copyright 2026 Amazing Company sp. z o.o.).
+5. Licencja skopiowana 1:1 z testflock (FSL-1.1-ALv2, Copyright 2026 Amazing Company sp. z o.o.). Cofnięcie: „cofnij licencję”.
+6. Xcode na M6 skopiowany z M1 po tailnecie (bez Apple ID). Cofnięcie: „cofnij kopię Xcode”.
+7. Udział `/xcode-share` (już zdjęty). Cofnięcie: „cofnij xcode-share”.
+8. Wykonawca: decyzje 17–34 w `.claude/state/m6-executor.md` (m.in. PR #4 nie scalony bez CI — „scal PR #4 bez CI”).
+9. Pozostałości na M1 (`voice-bar--worktrees/phase-3-simulator*`, `/tmp/voicebar-p4`, bez niewypchniętych commitów) przeniesione do Kosza. Cofnięcie: „przywróć z Kosza phase-3-simulator”.
+10. Wysyłka: eksport + weryfikacja podpisu IPA (app + 2 rozszerzenia w App Group) + `altool`, jak w aeola. Cofnięcie: „cofnij pipeline TestFlight” (zamknąć PR #5).
+11. Samokontrola wyłączona: fala na M6 zakończona, zostały tylko oczekiwanie na właściciela i obserwowane PR-y. Cofnięcie: „samokontrola co 60”.
 
 ## Uruchomienia
 
@@ -43,7 +52,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 
 ## Samokontrola
 
-- `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, co 2 h (backoff po pustym ticku 2026-12-16), `empty_ticks: 1`.
+- `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, WYŁĄCZONA 2026-12-16 ~20:30 (fala zakończona).
 
 ## Blokady / obejścia
 
