@@ -12,19 +12,99 @@ struct VoiceBarWidgetsBundle: WidgetBundle {
 struct VoiceBarLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: VoiceBarActivityAttributes.self) { context in
-            Text(context.state.phase)
+            HStack(spacing: 12) {
+                PhaseIcon(phase: context.state.phase)
+                    .font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(context.state.phase.title)
+                        .font(.headline)
+                    PhaseDetail(state: context.state)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding()
+            .activityBackgroundTint(Color.black.opacity(0.6))
+            .widgetURL(URL(string: "voicebar://open"))
         } dynamicIsland: { context in
             DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    PhaseIcon(phase: context.state.phase)
+                        .font(.title2)
+                }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.phase)
+                    Text(context.state.phase.title)
+                        .font(.headline)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    PhaseDetail(state: context.state)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             } compactLeading: {
-                Image(systemName: "mic.fill")
+                PhaseIcon(phase: context.state.phase)
             } compactTrailing: {
-                Text(context.state.phase)
+                CompactTimer(state: context.state)
             } minimal: {
-                Image(systemName: "mic.fill")
+                PhaseIcon(phase: context.state.phase)
             }
+            .widgetURL(URL(string: "voicebar://open"))
+        }
+    }
+}
+
+private struct PhaseIcon: View {
+    let phase: VoiceBarActivityAttributes.Phase
+
+    var body: some View {
+        Image(systemName: phase.symbol)
+            .foregroundStyle(phase == .recording ? .red : phase == .error ? .orange : .accentColor)
+    }
+}
+
+private struct PhaseDetail: View {
+    let state: VoiceBarActivityAttributes.ContentState
+
+    var body: some View {
+        switch state.phase {
+        case .recording:
+            if let start = state.recordingStartedAt {
+                Text(timerInterval: start...Date.distantFuture, countsDown: false)
+            }
+        case .transcribing:
+            Text("Zamieniam mowę na tekst…")
+        case .ready, .error:
+            if let deadline = state.idleDeadline, deadline > .now {
+                HStack(spacing: 4) {
+                    Text("Sesja wygaśnie za")
+                    Text(timerInterval: Date.now...deadline, countsDown: true)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+}
+
+private struct CompactTimer: View {
+    let state: VoiceBarActivityAttributes.ContentState
+
+    var body: some View {
+        switch state.phase {
+        case .recording:
+            if let start = state.recordingStartedAt {
+                Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                    .monospacedDigit()
+                    .frame(maxWidth: 44)
+            }
+        case .ready:
+            if let deadline = state.idleDeadline, deadline > .now {
+                Text(timerInterval: Date.now...deadline, countsDown: true)
+                    .monospacedDigit()
+                    .frame(maxWidth: 44)
+            }
+        case .transcribing, .error:
+            EmptyView()
         }
     }
 }
