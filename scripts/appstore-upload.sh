@@ -5,9 +5,9 @@ usage() {
     cat <<USAGE
 Usage: ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_PATH=... TEAM_ID=... scripts/appstore-upload.sh --confirm <bundle id> [--no-upload]
 
-Archives VoiceBar for iOS, signs it with automatic signing through the
-App Store Connect API key, verifies the exported IPA and uploads it to
-App Store Connect for TestFlight. <bundle id> must repeat VB_APP_BUNDLE_ID
+Archives VoiceBar for iOS, signs it with the agent identity and App Store
+profiles from ~/.appstoreconnect/agent-signing.json, verifies the exported IPA
+and uploads it to App Store Connect for TestFlight. <bundle id> must repeat VB_APP_BUNDLE_ID
 from Config/Identity.xcconfig; the first upload fixes it for good, so it is
 refused while IDENTITY_IS_PLACEHOLDER = YES. --no-upload stops after the
 verified export. Bump the build number first (make bump).
@@ -85,35 +85,79 @@ if [[ "$TEAM_ID" != "$(identity_value VB_TEAM_ID)" ]]; then
     exit 2
 fi
 
+signing_state="${AGENT_SIGNING_STATE:-$HOME/.appstoreconnect/agent-signing.json}"
+if [[ ! -f "$signing_state" ]]; then
+    echo "Refusing to upload: no agent signing state at $signing_state (see docs/release.md)." >&2
+    exit 2
+fi
+state_value() {
+    plutil -extract "$1" raw -o - "$signing_state" 2>/dev/null || true
+}
+signing_identity="$(state_value sha1)"
+signing_keychain="$(state_value keychain)"
+signing_password_file="$(state_value passwordFile)"
+profile_for() {
+    local uuid
+    uuid="$(state_value "profiles.${1//./\\.}.uuid")"
+    if [[ -z "$uuid" ]]; then
+        echo "Refusing to upload: no agent provisioning profile for $1 (run agent-signing.ts for it, see docs/release.md)." >&2
+        exit 2
+    fi
+    printf '%s' "$uuid"
+}
+keyboard_bundle_id="$(identity_value VB_KEYBOARD_BUNDLE_ID)"
+widgets_bundle_id="$(identity_value VB_WIDGETS_BUNDLE_ID)"
+app_profile="$(profile_for "$bundle_id")"
+keyboard_profile="$(profile_for "$keyboard_bundle_id")"
+widgets_profile="$(profile_for "$widgets_bundle_id")"
+if [[ -z "$signing_identity" || ! -f "$signing_keychain" || ! -f "$signing_password_file" ]]; then
+    echo "Refusing to upload: the agent signing identity in $signing_state is incomplete." >&2
+    exit 2
+fi
+
 out="$root/dist/appstore"
 archive="$out/VoiceBar.xcarchive"
 options="$out/ExportOptions.plist"
-auth=(
-    -allowProvisioningUpdates
-    -authenticationKeyPath "$key_path"
-    -authenticationKeyID "$ASC_KEY_ID"
-    -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-)
 
 rm -rf "$out"
 mkdir -p "$out"
 cp "$root/Config/ExportOptions.plist" "$options"
 plutil -replace teamID -string "$TEAM_ID" "$options"
 plutil -replace destination -string export "$options"
+plutil -replace signingStyle -string manual "$options"
+plutil -replace signingCertificate -string "$signing_identity" "$options"
+plutil -replace provisioningProfiles -json "{\"$bundle_id\":\"$app_profile\",\"$keyboard_bundle_id\":\"$keyboard_profile\",\"$widgets_bundle_id\":\"$widgets_profile\"}" "$options"
 
-build_keychain="${BUILD_KEYCHAIN:-$HOME/.appstoreconnect/keychains/build.keychain-db}"
-build_keychain_pass="${BUILD_KEYCHAIN_PASS_FILE:-$HOME/.appstoreconnect/build-keychain.pass}"
-if [[ -f "$build_keychain" && -f "$build_keychain_pass" ]]; then
-    # Other upload scripts on this machine may leave the shared build keychain locked, and a locked keychain makes codesign hang instead of failing.
-    security unlock-keychain -p "$(cat "$build_keychain_pass")" "$build_keychain"
+security unlock-keychain -p "$(cat "$signing_password_file")" "$signing_keychain"
+search_list=()
+while IFS= read -r line; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    search_list+=("${line//\"/}")
+done < <(security list-keychains -d user)
+remove_signing_keychain() {
+    local current=()
+    while IFS= read -r line; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line//\"/}"
+        [[ "$line" == "$signing_keychain" ]] || current+=("$line")
+    done < <(security list-keychains -d user)
+    security list-keychains -d user -s "${current[@]}"
+}
+if [[ " ${search_list[*]} " != *" $signing_keychain "* ]]; then
+    # The agent identity must stay out of the search list outside this run, so projects that sign by certificate name never see a second Apple Distribution identity.
+    security list-keychains -d user -s "${search_list[@]}" "$signing_keychain"
+    trap remove_signing_keychain EXIT
 fi
 
 make -C "$root" xcodeproj
 xcodebuild -project "$root/VoiceBar.xcodeproj" -scheme VoiceBar -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$archive" \
-    -derivedDataPath "$root/build/appstore-DerivedData" "${auth[@]}" archive
-xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
-    -exportPath "$out/export" "${auth[@]}"
+    -derivedDataPath "$root/build/appstore-DerivedData" \
+    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$signing_identity" DEVELOPMENT_TEAM="$TEAM_ID" \
+    OTHER_CODE_SIGN_FLAGS="--keychain $signing_keychain" \
+    VB_APP_PROFILE="$app_profile" VB_KEYBOARD_PROFILE="$keyboard_profile" VB_WIDGETS_PROFILE="$widgets_profile" \
+    archive
+xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" -exportPath "$out/export"
 
 ipa="$(find "$out/export" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
 if [[ -z "$ipa" ]]; then
