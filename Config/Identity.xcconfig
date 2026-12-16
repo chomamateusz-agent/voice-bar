@@ -1,6 +1,6 @@
 // Keep these values literal (no $(...) references): IdentityTests parses this file.
 
-IDENTITY_IS_PLACEHOLDER = YES
+IDENTITY_IS_PLACEHOLDER = NO
 
 VB_TEAM_ID = 7YZRN7B3UC
 VB_APP_BUNDLE_ID = pl.coderoad.voicebar
