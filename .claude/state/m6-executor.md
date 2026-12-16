@@ -18,8 +18,8 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 - [x] 1 Szkielet: PR #1 scalony, merge `613faddbd395366fa047473a1db2d232d95532a3`; bramka M1 `make test` PASS na `007f9b2`, CI zielone.
 - [x] 2 VoiceBarKit: PR #2 scalony, merge `4834b40630777fcf5e29f9635e988f58862f1284`; bramka M1 PASS na `3757b81` (106 testów / 16 zestawów, `** TEST SUCCEEDED **`).
 - [~] 3 Klawiatura + aplikacja: PR #3 (`phase-3-app`), kompilacja na M1 zielona po `7a14554` (izolacja Live Activity).
-- [~] 4 Symulator (device_*), zrzuty w `docs/screens/`: delegat na M1 w toku, może dopchnąć poprawki do `phase-3-app`.
-- [~] 5 Przegląd końcowy: Opus 5.5 (`wf_977aabe9-a53`, 14 uwag) + gpt-6.1-sol (`wf_61c5edec-9fb`, 13 uwag + manifest prywatności). Runda poprawek 1 na `phase-3-fixes` (`2dde413`, `fe5b7f8`), `swift test`: 124 testy / 17 zestawów zielone; czeka na scalenie z `phase-3-app` po fazie 4 i bramkę M1.
+- [~] 4 Symulator (device_*): 10 zrzutów w `docs/screens/` (`f4e07d5`), poprawki `34bc1fd` (przyciski klucza API), `7c809e1` (układ klawiatury); M1 `make test` na `f4e07d5`: 106 testów / 16 zestawów, TEST SUCCEEDED. Live Activity niewidoczna (zrzut negatywny); `3a85ee9` loguje błąd `Activity.request` i ponawia przy powrocie aplikacji na pierwszy plan; ponowna kontrola na M1 w toku. Nietestowane: transkrypcja z prawdziwym kluczem, wstawienie/undo wyniku, pełna historia.
+- [~] 5 Przegląd końcowy: Opus 5.5 (`wf_977aabe9-a53`, 14 uwag) + gpt-6.1-sol (`wf_61c5edec-9fb`, 13 uwag + manifest prywatności). Runda poprawek 1 na `phase-3-fixes` (`2dde413`, `fe5b7f8`), `swift test`: 124 testy / 17 zestawów zielone; scalone do `phase-3-app` (głowa `3a85ee9`); czeka na bramkę M1 i CI.
 
 ## Decyzje podjęte za Ciebie
 
@@ -53,6 +53,10 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 27. Manifesty prywatności (UserDefaults: `CA92.1`, `1C8F.1`) w aplikacji, klawiaturze i widżecie. Cofnięcie: „cofnij manifesty prywatności”.
 28. Cofnij (undo) akceptuje kontekst obcięty przez system i wstawienie zakończone `\n`. Cofnięcie: „cofnij luźniejsze undo”.
 29. Testy UI XCUITest (onboarding, ustawienia) odłożone: §9 specyfikacji wymaga weryfikacji przez `device_*`, zrobionej w fazie 4. Cofnięcie: „dodaj testy XCUITest”.
+30. (delegat fazy 4) Przyciski klucza API w wierszu formularza izolowane stylem borderless. Cofnięcie: „cofnij izolację przycisków API” (revert `34bc1fd`).
+31. (delegat fazy 4) Kompaktowy układ klawiatury: mikrofon nad statusem, bez łamania „Klawiatura”. Cofnięcie: „cofnij kompaktowy układ klawiatury” (revert `7c809e1`).
+32. (delegat fazy 4) Negatywny zrzut Live Activity zachowany jako dowód. Cofnięcie: „usuń negatywny zrzut Live Activity”.
+33. Live Activity: błąd żądania logowany (`live-activity`), `lastState` ustawiany dopiero po udanym żądaniu, ponowienie przy `scenePhase == .active`. Cofnięcie: „cofnij ponawianie Live Activity”.
 
 ## Uruchomienia
 
@@ -62,3 +66,4 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 - `wf_977aabe9-a53` — przegląd Opus 5.5 (claude-opus-5-5), 14 uwag.
 - `wf_61c5edec-9fb` — przegląd gpt-6.1-sol, 13 uwag + manifest prywatności.
 - Delegat M1 faza 4 (gpt-6.1-sol): `node:delegated-task:command%3Amcp%3Ad47c53f1-3c09-420c-8ec7-999a2cb1901f%3Aremote-delegate%3Aab57f141-1090-4183-9acc-956bc223ed62`.
+- Delegat M1 bramka PR #3 + Live Activity (`3a85ee9`): `node:delegated-task:command%3Amcp%3A6bead656-3c83-496d-a352-880b79eb8c50%3Aremote-delegate%3A7da5be44-f368-4c74-8e19-3303f10ee823`.
