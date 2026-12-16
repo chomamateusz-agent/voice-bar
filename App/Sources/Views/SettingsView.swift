@@ -166,6 +166,7 @@ private struct APIKeyRow: View {
                 Text(storageError).foregroundStyle(.red)
             }
         }
+        .buttonStyle(.borderless)
         .padding(.vertical, 4)
         .onAppear(perform: refreshKeyStatus)
         .onChange(of: scenePhase) { _, phase in
