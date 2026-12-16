@@ -13,7 +13,8 @@ Primary device: iPhone 18 Pro, iOS 27.2, Simulator UDID `05E22260-D37F-4AA4-8D82
 - `keyboard-bar.png`: normal-height keyboard after Full Access. A single backspace removed one character; holding it for 1.2 seconds repeated deletion. Return inserted a newline. The keyboard-switch control selected the next system keyboard.
 - `keyboard-compact.png`: compact-height layout after the readability fix.
 - `keyboard-recording.png`: tapping the keyboard microphone started recording in the host, with a red stop control, cancel control and running timer. Ending the host session stopped recording. The input level remained zero in this Simulator run. Cancellation was not independently confirmed.
-- `live-activity.png`: negative evidence, not a passing Live Activity screenshot. No visible activity appeared in Dynamic Island after starting a ready session, on either the primary device or an additional iPhone 17 Pro running iOS 26.4 (`31A270FA-00DF-4808-8B6C-DE090EF3A28C`). The exact ActivityKit failure cause was not established. The built app declares `NSSupportsLiveActivities` and includes its widget extension.
+- `live-activity-dynamic-island.png`: passing re-check on commit `3a85ee98cd90df5ebb980f3047f11c89b5dc03b5`, on the primary iPhone 18 Pro with iOS 27.2. A ready session was started in the app, then the app was backgrounded to the Home screen. The compact Dynamic Island displayed a blue microphone and the remaining session time. The T3-bound screenshot command used `--pixel-density 3 --screen-mask black` to include the simulator-composited Dynamic Island; an unmasked capture omitted that layer even while SpringBoard accessibility reported the activity.
+- `live-activity-lock-screen.png`: passing re-check of the same session on the Lock Screen, after accepting the system's “Allow Live Activities from VoiceBar?” prompt. The activity displayed “Gotowy do dyktowania” and “Sesja wygaśnie za …”. This screenshot used the T3-bound XCTest runner capture. ActivityKit logged an active activity, widget rendering batches succeeded, and no `Requesting Live Activity failed: …` or `Live Activities are disabled` message appeared in the five-minute diagnostic window. No `VoiceBarWidgets*.ips` crash report from the last hour was present. The session was explicitly ended in the app and the inactive state was verified.
 
 ## Reproduced defects and fixes
 
@@ -22,7 +23,7 @@ Primary device: iPhone 18 Pro, iOS 27.2, Simulator UDID `05E22260-D37F-4AA4-8D82
 
 ## Verification boundaries
 
-No crash or persistent application hang was observed in the exercised flows. Live Activity remains unconfirmed and must not be reported as passing. Cloud transcription, insertion/undo after a successful provider response, and populated history remain untested. Both Simulator sessions were left inactive; the deliberately invalid API key was removed. UI actions and screenshots used the T3-bound device command throughout.
+No crash or persistent application hang was observed in the exercised flows. Live Activity passed the ready-session Dynamic Island and Lock Screen re-check on iOS 27.2; recording-state presentation and other OS versions were not rechecked. Cloud transcription, insertion/undo after a successful provider response, and populated history remain untested. Both Simulator sessions were left inactive; the deliberately invalid API key was removed. UI actions and screenshots used the T3-bound device command throughout.
 
 The app's default provider was not changed. The primary Simulator's keyboard height was left compact after its layout check; this is a local test preference, not a repository default.
 
@@ -30,4 +31,5 @@ The app's default provider was not changed. The primary Simulator's keyboard hei
 
 - Isolate API key row buttons. Revert phrase: `revert API key row button isolation`; revert the corresponding fix commit.
 - Use a vertical microphone/status layout with a 48-point microphone. Revert phrase: `revert compact keyboard layout`; revert the corresponding fix commit.
-- Keep `live-activity.png` as explicitly labeled negative evidence rather than omit the failed visual check. Revert phrase: `remove negative Live Activity screenshot`; remove that image and its documented reference.
+- Replace the earlier negative Live Activity capture with passing Home-screen and Lock-screen evidence from the exact rechecked commit. Revert phrase: `revert Live Activity evidence refresh`; revert the screenshot/documentation commit.
+- Allow Live Activities through the Simulator's system prompt for this verification. Revert phrase: `reset Simulator Live Activity permission`; disable Live Activities for VoiceBar in the Simulator's app settings.
