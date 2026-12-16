@@ -36,6 +36,8 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 3. Deployment target iOS 18.0, Swift 6, XcodeGen, bez fastlane. Cofnięcie: „cofnij iOS 18” (np. iOS 26).
 4. Domyślny provider ElevenLabs `scribe_v2`, AI Enhancement domyślnie wyłączony, timeout sesji w tle 5 min. Cofnięcie: „cofnij domyślne ustawienia”.
 5. Licencja skopiowana 1:1 z testflock (FSL-1.1-ALv2, Copyright 2026 Amazing Company sp. z o.o.).
+6. U2: `EnhancementOutcome.status` rozróżnia `.passthrough`, `.enhanced` i `.fallback(TranscriptionError)`; pusta odpowiedź → `.emptyTranscript`, zbyt długa → `.invalidResponse`, bez rozszerzania wspólnego enum błędów. Cofnięcie: „cofnij status enhancement” → osobny typ przyczyn fallbacku.
+7. U2: błędy enhancement zachowują kategorię HTTP, ale pomijają tekst dostawcy i używają ogólnego komunikatu sieciowego, aby odpowiedź serwera nie ujawniła klucza API. Cofnięcie: „cofnij pomijanie szczegółów enhancement” → szczegóły wyłącznie po bezpiecznej redakcji sekretów.
 
 ## Uruchomienia
 
