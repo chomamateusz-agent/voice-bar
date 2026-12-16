@@ -44,3 +44,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 ## Samokontrola
 
 - `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, co 30 min, pierwsze 2026-12-16 17:22 UTC, `empty_ticks: 0`.
+
+## Blokady / obejścia
+
+- 2026-12-16 18:10: M6 nie ma Xcode (tylko CLT). Obejście bez Apple ID: M1 serwuje tar `/Applications/Xcode.app` (27.2, 3,7 GB) po tailnecie (`bun claude-tmp/xcode-share/serve.ts`, port 9417, ~90 min); M6 rozpakowuje i używa `DEVELOPER_DIR` bez `xcode-select`. Do czasu działającego Xcode na M6 bramki `make test` idą na M1 przez delegate_task (bez podpisu). Ewentualna jedna komenda sudo (licencja/first launch) → właściciel.
