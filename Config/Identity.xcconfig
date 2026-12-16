@@ -1,0 +1,12 @@
+// Keep these values literal (no $(...) references): IdentityTests parses this file.
+
+IDENTITY_IS_PLACEHOLDER = YES
+
+VB_TEAM_ID = 7YZRN7B3UC
+VB_APP_BUNDLE_ID = pl.coderoad.voicebar
+VB_KEYBOARD_BUNDLE_ID = pl.coderoad.voicebar.keyboard
+VB_WIDGETS_BUNDLE_ID = pl.coderoad.voicebar.widgets
+VB_APP_GROUP = group.pl.coderoad.voicebar
+VB_KEYCHAIN_GROUP_SUFFIX = pl.coderoad.voicebar.shared
+VB_URL_SCHEME = voicebar
+VB_DISPLAY_NAME = VoiceBar
