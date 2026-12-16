@@ -48,3 +48,4 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 ## Blokady / obejścia
 
 - 2026-12-16 18:10: M6 nie ma Xcode (tylko CLT). Obejście bez Apple ID: M1 serwuje tar `/Applications/Xcode.app` (27.2, 3,7 GB) po tailnecie (`bun claude-tmp/xcode-share/serve.ts`, port 9417, ~90 min); M6 rozpakowuje i używa `DEVELOPER_DIR` bez `xcode-select`. Do czasu działającego Xcode na M6 bramki `make test` idą na M1 przez delegate_task (bez podpisu). Ewentualna jedna komenda sudo (licencja/first launch) → właściciel.
+- 2026-12-16 18:40: Xcode 27.2 (27B52) rozpakowany na M6 w /Applications (codesign OK). Udział `/xcode-share` zdjęty z Serve na M1, serwer zatrzymany, katalog usunięty. Czeka na właściciela: jedna komenda sudo na M6 (xcode-select + licencja + first launch); potem wykonawca sam pobiera platformę iOS.
