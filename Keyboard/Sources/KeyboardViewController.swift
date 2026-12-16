@@ -29,7 +29,7 @@ final class KeyboardViewController: UIInputViewController {
                 subview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             ])
         }
-        let height = view.heightAnchor.constraint(equalToConstant: KeyboardHeight.normal.points)
+        let height = view.heightAnchor.constraint(equalToConstant: CGFloat(KeyboardHeight.normal.pointHeight))
         height.priority = .defaultHigh + 1
         height.isActive = true
         heightConstraint = height
@@ -59,13 +59,13 @@ final class KeyboardViewController: UIInputViewController {
 
     private func connect() {
         if hasFullAccess {
-            settings = SettingsStore.shared?.load() ?? AppSettings()
+            settings = SettingsStore().load()
             ipc = AppGroupStore.shared().map { KeyboardIPCClient(store: $0) }
         } else {
             settings = AppSettings()
             ipc = nil
         }
-        heightConstraint?.constant = settings.keyboardHeight.points
+        heightConstraint?.constant = CGFloat(settings.keyboardHeight.pointHeight)
         bar.isHidden = !hasFullAccess
         fullAccessHint.isHidden = hasFullAccess
         bar.applyReturnKeyType(textDocumentProxy.returnKeyType)
