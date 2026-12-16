@@ -40,11 +40,20 @@ public struct HTTPClient: Sendable {
 
     public func sendExpectingSuccess(
         _ request: URLRequest,
+        redacting secret: String? = nil,
         errorMessage: (Data) -> String? = HTTPClient.genericErrorMessage
     ) async throws(TranscriptionError) -> Data {
         let response = try await send(request)
         guard response.isSuccess else {
-            throw HTTPClient.error(for: response.status, message: errorMessage(response.data))
+            var errorData = response.data
+            if let secret, !secret.isEmpty, let body = String(data: errorData, encoding: .utf8) {
+                errorData = Data(body.replacingOccurrences(of: secret, with: "[ukryto]").utf8)
+            }
+            var message = errorMessage(errorData)
+            if let secret, !secret.isEmpty {
+                message = message?.replacingOccurrences(of: secret, with: "[ukryto]")
+            }
+            throw HTTPClient.error(for: response.status, message: message)
         }
         return response.data
     }
