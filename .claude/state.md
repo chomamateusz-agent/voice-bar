@@ -22,9 +22,9 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 ## Fazy
 
 1. [x] Repo + spec (`docs/spec-v1.md`) + zasady (`CLAUDE.md`) + release (`docs/release.md`).
-2. [~] M6: klon + projekt T3 `mcp:ebbbf146-23ab-42b2-8ec7-170ac00e8f4a` gotowe; inspekcja środowiska = faza 0 wykonawcy.
-3. [ ] M6: szkielet XcodeGen (4 targety + testy), `make test` zielone.
-4. [ ] M6: VoiceBarKit (providery, Keychain, IPC, sesja) + testy.
+2. [x] M6: klon + projekt T3 `mcp:ebbbf146-23ab-42b2-8ec7-170ac00e8f4a` gotowe; inspekcja środowiska = faza 0 wykonawcy.
+3. [x] M6: szkielet (PR #1, CI zielone: kit + app na runnerze xcode-27) XcodeGen (4 targety + testy), `make test` zielone.
+4. [~] M6: VoiceBarKit (PR #2 w toku) (providery, Keychain, IPC, sesja) + testy.
 5. [ ] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
 6. [ ] M6: weryfikacja UI na Symulatorze (device_*), przegląd kodu (Opus 5.5 + gpt-6.1-sol).
 7. [ ] M1: potwierdzenie bundle ID przez właściciela → rekord w ASC → `make testflight`.
@@ -43,7 +43,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 
 ## Samokontrola
 
-- `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, co 30 min, pierwsze 2026-12-16 17:22 UTC, `empty_ticks: 0`.
+- `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, co 2 h (backoff po pustym ticku 2026-12-16), `empty_ticks: 1`.
 
 ## Blokady / obejścia
 
