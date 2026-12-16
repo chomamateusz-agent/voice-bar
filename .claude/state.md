@@ -40,3 +40,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 ## Uruchomienia
 
 - 2026-12-16 17:52: wykonawca na M6, Opus 5.5 @high, task `node:delegated-task:command%3Amcp%3Aaefc30ab-f3f0-49df-8ed1-09a192435743%3Aremote-delegate%3Aa5820278-e308-4581-b6b2-3fb5a39162d8`, wątek M6 `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a44493185`. Fazy 0–5 z briefu; raport wraca do wątku na M1.
+
+## Samokontrola
+
+- `scheduledTaskId`: `scheduled-task:d1168ff6-0446-4e7b-bb1d-08e3ec61d111`, wątek M1 `mcp:launch:46c11bdc3191884cb43664d3501b29469eb84bc305199896f0a57cbe058ff858`, co 30 min, pierwsze 2026-12-16 17:22 UTC, `empty_ticks: 0`.
