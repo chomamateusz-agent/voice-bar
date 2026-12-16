@@ -15,9 +15,9 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 ## Fazy
 
 - [x] 0 Środowisko (wyżej).
-- [~] 1 Szkielet: branch `phase-1-skeleton`.
-- [~] 2 VoiceBarKit: branch `phase-2-kit` (rdzeń: providery OpenAI/Groq, IPC, maszyny stanów, 48 testów zielonych); jednostki gpt-6.1-sol U1–U3 w toku (run `wf_c04a2845-d67`).
-- [ ] 3 Klawiatura + aplikacja.
+- [x] 1 Szkielet: PR #1 scalony, merge `613faddbd395366fa047473a1db2d232d95532a3`; bramka M1 `make test` PASS na `007f9b2`, CI zielone.
+- [~] 2 VoiceBarKit: PR #2 (`phase-2-kit`), U1–U3 scalone, `swift test`: 106 testów / 16 zestawów zielone. Bramka M1 na `44f9958`: FAIL (nazwa opcji ochrony pliku na iOS), poprawka `3757b81`, ponowna bramka w toku.
+- [~] 3 Klawiatura + aplikacja: branch `phase-3-app` (koordynator sesji, routing, klawiatura, Live Activity); widoki SwiftUI w toku (run `wf_e70b7b96-57e`).
 - [ ] 4 Symulator (device_*), zrzuty w `docs/screens/`.
 - [ ] 5 Przegląd końcowy (Opus 5.5 + gpt-6.1-sol).
 
@@ -35,7 +35,13 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 10. Pasek klawiatury w UIKit (klawisz globusa, powtarzanie Backspace). Cofnięcie: „cofnij UIKit” → SwiftUI w `UIHostingController`.
 11. CI na runnerze GitHub `xcode-27` (jedyny z Xcode 27.2). Cofnięcie: „cofnij CI”.
 12. Stan wykonawcy w tym pliku, `.claude/state.md` należy do koordynatora.
+13. U1: opcjonalna redakcja klucza API w błędach `HTTPClient`. Cofnięcie: „cofnij redakcję HTTPClient”.
+14. U2: status enhancement `.passthrough` / `.enhanced` / `.fallback(błąd)`; błędy enhancement bez tekstu dostawcy (ochrona klucza). Cofnięcie: „cofnij status enhancement”, „cofnij pomijanie szczegółów enhancement”.
+15. U3: nieudane nagranie i metadane w jednej atomowej kopercie JSON; magazyny plików rzucają błędy zamiast nadpisywać uszkodzoną historię; modele zapisywane jako obiekt JSON po nazwie dostawcy. Cofnięcie: „cofnij kopertę nieudanego nagrania”, „cofnij rzucające magazyny”, „cofnij kodowanie modeli”.
+16. Edycja `.claude/state.md` przez U2 pominięta przy scalaniu (plik koordynatora); decyzje przeniesione tutaj. Cofnięcie: „cofnij pominięcie state.md U2”.
 
 ## Uruchomienia
 
-- `wf_c04a2845-d67` — faza 2, jednostki U1 (providery ElevenLabs/Deepgram/Gemini + `docs/providers.md`), U2 (AI Enhancement), U3 (Keychain, ustawienia, historia, nieudane nagranie, WAV); gpt-6.1-sol @high; worktree `phase-2-u1-providers`, `phase-2-u2-enhancement`, `phase-2-u3-storage`.
+- `wf_c04a2845-d67` — faza 2, jednostki U1 (providery ElevenLabs/Deepgram/Gemini + `docs/providers.md`), U2 (AI Enhancement), U3 (Keychain, ustawienia, historia, nieudane nagranie, WAV); gpt-6.1-sol @high; worktree `phase-2-u1-providers`, `phase-2-u2-enhancement`, `phase-2-u3-storage`. Zakończony: U1 `6d3710b`, U2 `714057a`, U3 `5935877`, wszystkie gpt-6.1-sol.
+- Bramki M1 (delegate_task, gpt-6.1-sol): faza 1 PASS; faza 2 FAIL na `44f9958`, ponownie na `3757b81`.
+- `wf_e70b7b96-57e` — faza 3, widoki SwiftUI (onboarding, start, ustawienia, historia); gpt-6.1-sol @high; worktree `phase-3-app`.
