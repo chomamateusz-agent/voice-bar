@@ -1,0 +1,67 @@
+import Foundation
+import os
+import Testing
+@testable import VoiceBarKit
+
+final class RecordingPoster: IPCPosting {
+    private let posted = OSAllocatedUnfairLock(initialState: [IPCNotification]())
+    var notifications: [IPCNotification] { posted.withLock { $0 } }
+    func post(_ notification: IPCNotification) { posted.withLock { $0.append(notification) } }
+}
+
+@Suite struct IPCChannelTests {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "voicebar-ipc-\(UUID().uuidString)")
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000.123)
+
+    @Test func commandRoundTripsFromKeyboardToHost() throws {
+        let store = try AppGroupStore(directory: directory)
+        let poster = RecordingPoster()
+        let keyboard = KeyboardIPCClient(store: store, poster: poster)
+        let host = HostIPCServer(store: store, poster: poster)
+
+        let command = KeyboardCommand(requestID: UUID(), kind: .start, issuedAt: t0)
+        try keyboard.send(command)
+        #expect(host.pendingCommand() == command)
+        #expect(poster.notifications == [.start])
+    }
+
+    @Test func hostPublicationsReachKeyboard() throws {
+        let store = try AppGroupStore(directory: directory)
+        let poster = RecordingPoster()
+        let keyboard = KeyboardIPCClient(store: store, poster: poster)
+        let host = HostIPCServer(store: store, poster: poster)
+        let id = UUID()
+
+        try host.publish(SessionSnapshot(phase: .recording, requestID: id, recordingStartedAt: t0, updatedAt: t0))
+        try host.publish(AudioLevel(requestID: id, level: 1.7, date: t0))
+        try host.publish(DictationResult.success(id, text: "Zażółć gęślą jaźń", at: t0))
+        try host.beat(at: t0)
+
+        #expect(keyboard.snapshot()?.requestID == id)
+        #expect(keyboard.level()?.level == 1)
+        #expect(keyboard.result()?.text == "Zażółć gęślą jaźń")
+        #expect(keyboard.isHostAlive(at: t0.addingTimeInterval(1.5)))
+        #expect(!keyboard.isHostAlive(at: t0.addingTimeInterval(2.5)))
+        #expect(poster.notifications == [.state, .level, .result])
+    }
+
+    @Test func inactiveSessionIsNeverAlive() throws {
+        let store = try AppGroupStore(directory: directory)
+        let host = HostIPCServer(store: store, poster: RecordingPoster())
+        try host.publish(.inactive(at: t0))
+        try host.beat(at: t0)
+        #expect(!KeyboardIPCClient(store: store, poster: RecordingPoster()).isHostAlive(at: t0))
+    }
+
+    @Test func missingOrCorruptFilesReadAsNil() throws {
+        let store = try AppGroupStore(directory: directory)
+        #expect(store.read(SessionSnapshot.self, from: .snapshot) == nil)
+        try Data("{".utf8).write(to: store.url(for: .snapshot))
+        #expect(store.read(SessionSnapshot.self, from: .snapshot) == nil)
+    }
+
+    @Test func notificationNamesAreNamespaced() {
+        #expect(IPCNotification.start.name == "pl.coderoad.voicebar.ipc.start")
+        #expect(Set(IPCNotification.allCases.map(\.name)).count == IPCNotification.allCases.count)
+    }
+}
