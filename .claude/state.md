@@ -22,7 +22,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 ## Fazy
 
 1. [x] Repo + spec (`docs/spec-v1.md`) + zasady (`CLAUDE.md`) + release (`docs/release.md`).
-2. [ ] M6: inspekcja środowiska (Xcode/xcodegen/symulatory), klon + projekt T3.
+2. [~] M6: klon + projekt T3 `mcp:ebbbf146-23ab-42b2-8ec7-170ac00e8f4a` gotowe; inspekcja środowiska = faza 0 wykonawcy.
 3. [ ] M6: szkielet XcodeGen (4 targety + testy), `make test` zielone.
 4. [ ] M6: VoiceBarKit (providery, Keychain, IPC, sesja) + testy.
 5. [ ] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
@@ -39,4 +39,4 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 
 ## Uruchomienia
 
-(id zadań/wątków na M6 dopisywane tutaj)
+- 2026-12-16 17:52: wykonawca na M6, Opus 5.5 @high, task `node:delegated-task:command%3Amcp%3Aaefc30ab-f3f0-49df-8ed1-09a192435743%3Aremote-delegate%3Aa5820278-e308-4581-b6b2-3fb5a39162d8`, wątek M6 `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a44493185`. Fazy 0–5 z briefu; raport wraca do wątku na M1.
