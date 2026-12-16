@@ -18,7 +18,7 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 - [x] 1 Szkielet: PR #1 scalony, merge `613faddbd395366fa047473a1db2d232d95532a3`; bramka M1 `make test` PASS na `007f9b2`, CI zielone.
 - [x] 2 VoiceBarKit: PR #2 scalony, merge `4834b40630777fcf5e29f9635e988f58862f1284`; bramka M1 PASS na `3757b81` (106 testów / 16 zestawów, `** TEST SUCCEEDED **`).
 - [~] 3 Klawiatura + aplikacja: PR #3 (`phase-3-app`), kompilacja na M1 zielona po `7a14554` (izolacja Live Activity).
-- [~] 4 Symulator (device_*): 10 zrzutów w `docs/screens/` (`f4e07d5`), poprawki `34bc1fd` (przyciski klucza API), `7c809e1` (układ klawiatury); M1 `make test` na `f4e07d5`: 106 testów / 16 zestawów, TEST SUCCEEDED. Live Activity niewidoczna (zrzut negatywny); `3a85ee9` loguje błąd `Activity.request` i ponawia przy powrocie aplikacji na pierwszy plan; ponowna kontrola na M1 w toku. Nietestowane: transkrypcja z prawdziwym kluczem, wstawienie/undo wyniku, pełna historia.
+- [~] 4 Symulator (device_*): 10 zrzutów w `docs/screens/` (`f4e07d5`), poprawki `34bc1fd` (przyciski klucza API), `7c809e1` (układ klawiatury); M1 `make test` na `f4e07d5`: 106 testów / 16 zestawów, TEST SUCCEEDED. Po `3a85ee9` (logowanie błędu `Activity.request`, ponowienie przy powrocie na pierwszy plan) bramka M1 na `3a85ee9`: 124 testy / 17 zestawów, `** TEST SUCCEEDED **`; Live Activity widoczna w Dynamic Island (ekran główny) i na ekranie blokady, zrzuty `da1d323`. Nietestowane: transkrypcja z prawdziwym kluczem, wstawienie/undo wyniku, pełna historia.
 - [~] 5 Przegląd końcowy: Opus 5.5 (`wf_977aabe9-a53`, 14 uwag) + gpt-6.1-sol (`wf_61c5edec-9fb`, 13 uwag + manifest prywatności). Runda poprawek 1 na `phase-3-fixes` (`2dde413`, `fe5b7f8`), `swift test`: 124 testy / 17 zestawów zielone; scalone do `phase-3-app` (głowa `3a85ee9`); czeka na bramkę M1 i CI.
 
 ## Decyzje podjęte za Ciebie
@@ -57,6 +57,7 @@ Wątek M6: `mcp:launch:462778e3f7e59ff3de748ed4427a8a651fae672cb602aeec3889023a4
 31. (delegat fazy 4) Kompaktowy układ klawiatury: mikrofon nad statusem, bez łamania „Klawiatura”. Cofnięcie: „cofnij kompaktowy układ klawiatury” (revert `7c809e1`).
 32. (delegat fazy 4) Negatywny zrzut Live Activity zachowany jako dowód. Cofnięcie: „usuń negatywny zrzut Live Activity”.
 33. Live Activity: błąd żądania logowany (`live-activity`), `lastState` ustawiany dopiero po udanym żądaniu, ponowienie przy `scenePhase == .active`. Cofnięcie: „cofnij ponawianie Live Activity”.
+34. (delegat bramki) Zgoda na Live Activity w Symulatorze, negatywny zrzut zastąpiony dwoma pozytywnymi. Cofnięcie: „reset Simulator Live Activity permission” / „revert Live Activity evidence refresh”.
 
 ## Uruchomienia
 
