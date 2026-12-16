@@ -15,6 +15,7 @@ public enum SessionEvent: Equatable, Sendable {
     case transcriptionFinished(requestID: UUID, text: String, at: Date)
     case transcriptionFailed(requestID: UUID, message: String, at: Date)
     case idleTimerFired(at: Date)
+    case idleTimeoutChanged(TimeInterval, at: Date)
     case deactivate(at: Date)
 }
 
@@ -67,8 +68,16 @@ public struct SessionMachine: Sendable {
             return handle(command, at: now)
 
         case .recordingFailed(let message, let now):
-            guard case .recording(let id, _) = state else { return [] }
-            return [.discardCapture] + fail(id, message: message, at: now)
+            switch state {
+            case .recording(let id, _):
+                return [.discardCapture] + fail(id, message: message, at: now)
+            case .ready:
+                let deadline = now.addingTimeInterval(idleTimeout)
+                transition(to: .error(requestID: nil, message: message, idleDeadline: deadline), at: now)
+                return [.scheduleIdleTimer(deadline: deadline)]
+            case .inactive, .transcribing, .error:
+                return []
+            }
 
         case .transcriptionFinished(let requestID, let text, let now):
             guard state == .transcribing(requestID: requestID) else { return [] }
@@ -88,6 +97,19 @@ public struct SessionMachine: Sendable {
                 return []
             }
 
+        case .idleTimeoutChanged(let timeout, let now):
+            idleTimeout = timeout
+            switch state {
+            case .ready:
+                return becomeReady(at: now)
+            case .error(let id, let message, _):
+                let deadline = now.addingTimeInterval(timeout)
+                transition(to: .error(requestID: id, message: message, idleDeadline: deadline), at: now)
+                return [.scheduleIdleTimer(deadline: deadline)]
+            case .inactive, .recording, .transcribing:
+                return []
+            }
+
         case .deactivate(let now):
             let cleanup: [SessionEffect] = switch state {
             case .inactive: []
@@ -104,8 +126,13 @@ public struct SessionMachine: Sendable {
     private mutating func handle(_ command: KeyboardCommand, at now: Date) -> [SessionEffect] {
         switch (command.kind, state) {
         case (.start, .ready), (.start, .error):
-            transition(to: .recording(requestID: command.requestID, startedAt: now), at: now)
-            return [.startCapture(requestID: command.requestID)]
+            return startRecording(command.requestID, at: now)
+
+        case (.start, .recording(let id, _)) where id != command.requestID:
+            return [.discardCapture] + startRecording(command.requestID, at: now)
+
+        case (.start, .transcribing(let id)):
+            return [.cancelTranscription(requestID: id)] + startRecording(command.requestID, at: now)
 
         case (.stop, .recording(let id, _)) where id == command.requestID:
             transition(to: .transcribing(requestID: id), at: now)
@@ -120,6 +147,11 @@ public struct SessionMachine: Sendable {
         default:
             return []
         }
+    }
+
+    private mutating func startRecording(_ requestID: UUID, at now: Date) -> [SessionEffect] {
+        transition(to: .recording(requestID: requestID, startedAt: now), at: now)
+        return [.startCapture(requestID: requestID)]
     }
 
     private mutating func becomeReady(at now: Date) -> [SessionEffect] {

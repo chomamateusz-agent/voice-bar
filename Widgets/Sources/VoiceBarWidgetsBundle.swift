@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import VoiceBarKit
 import WidgetKit
 
 @main
@@ -26,7 +27,7 @@ struct VoiceBarLiveActivity: Widget {
             }
             .padding()
             .activityBackgroundTint(Color.black.opacity(0.6))
-            .widgetURL(URL(string: "voicebar://open"))
+            .widgetURL(URL(string: "\(AppIdentity.urlScheme)://open"))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -49,7 +50,7 @@ struct VoiceBarLiveActivity: Widget {
             } minimal: {
                 PhaseIcon(phase: context.state.phase)
             }
-            .widgetURL(URL(string: "voicebar://open"))
+            .widgetURL(URL(string: "\(AppIdentity.urlScheme)://open"))
         }
     }
 }

@@ -7,6 +7,7 @@ enum AudioCaptureError: Error, Equatable {
     case noInput
     case converterUnavailable
     case engineFailed(String)
+    case interrupted
 
     var userMessage: String {
         switch self {
@@ -14,6 +15,7 @@ enum AudioCaptureError: Error, Equatable {
         case .noInput: "Nie znaleziono mikrofonu."
         case .converterUnavailable: "Nie udało się przygotować nagrywania."
         case .engineFailed(let detail): "Nie udało się uruchomić nagrywania (\(detail))."
+        case .interrupted: "Nagrywanie zostało przerwane przez system."
         }
     }
 }
@@ -40,12 +42,17 @@ final class AudioCapture: @unchecked Sendable {
         AVAudioApplication.shared.recordPermission == .granted
     }
 
+    static var permissionUndetermined: Bool {
+        AVAudioApplication.shared.recordPermission == .undetermined
+    }
+
     static func requestPermission() async -> Bool {
         await AVAudioApplication.requestRecordPermission()
     }
 
     func start() throws(AudioCaptureError) {
-        guard !isRunning else { return }
+        if isRunning, engine.isRunning { return }
+        if isRunning { stopEngine() }
         guard Self.hasPermission else { throw .permissionDenied }
         let session = AVAudioSession.sharedInstance()
         do {
@@ -75,13 +82,23 @@ final class AudioCapture: @unchecked Sendable {
         isRunning = true
     }
 
+    func restart() throws(AudioCaptureError) {
+        guard isRunning else { return }
+        stopEngine()
+        try start()
+    }
+
     func stop() {
         guard isRunning else { return }
+        stopEngine()
+        buffer.withLock { $0 = Buffer() }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func stopEngine() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         isRunning = false
-        buffer.withLock { $0 = Buffer() }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     var running: Bool { isRunning && engine.isRunning }

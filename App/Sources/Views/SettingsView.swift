@@ -71,6 +71,7 @@ struct SettingsView: View {
                         Text(timeout.displayName).tag(timeout)
                     }
                 }
+                .onChange(of: settings.idleTimeout) { coordinator.idleTimeoutDidChange() }
             }
 
             Section {

@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 import Observation
 import os
@@ -28,12 +29,14 @@ final class DictationCoordinator {
     @ObservationIgnored private var heartbeatTask: Task<Void, Never>?
     @ObservationIgnored private var idleTask: Task<Void, Never>?
     @ObservationIgnored private var transcriptionTask: Task<Void, Never>?
+    @ObservationIgnored private var takeLimitTask: Task<Void, Never>?
+    @ObservationIgnored private var audioObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var lastLevelPublish = Date.distantPast
-    @ObservationIgnored private var handledCommandID: UUID?
+    @ObservationIgnored private var commandGate = CommandGate()
 
     nonisolated private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "session")
     private static let minimumTakeDuration: TimeInterval = 0.3
-    private static let staleCommandAge: TimeInterval = 15
+    private static let maximumTakeDuration: TimeInterval = 10 * 60
 
     init(
         settingsStore: SettingsStore = SettingsStore(),
@@ -46,13 +49,15 @@ final class DictationCoordinator {
         let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppIdentity.appGroup)
             ?? URL.applicationSupportDirectory
         history = try? HistoryStore(directory: container.appending(path: "history", directoryHint: .isDirectory))
-        failedTakes = try? FailedTakeStore(directory: container.appending(path: "failed-take", directoryHint: .isDirectory))
+        failedTakes = try? FailedTakeStore(directory: URL.applicationSupportDirectory.appending(path: "failed-take", directoryHint: .isDirectory))
         machine = SessionMachine(idleTimeout: settingsStore.load().idleTimeout.timeInterval)
         observation = DarwinNotifier.shared.observe([.start, .stop, .cancel]) { [weak self] _ in
             Task { @MainActor in self?.handlePendingCommand() }
         }
         try? ipc?.publish(SessionSnapshot.inactive(at: .now))
         liveActivity.endOrphanedActivities()
+        purgeExpiredFailedTake()
+        observeAudioSession()
     }
 
     var isActive: Bool { machine.isActive }
@@ -64,6 +69,10 @@ final class DictationCoordinator {
 
     func endSession() {
         send(.deactivate(at: .now))
+    }
+
+    func idleTimeoutDidChange() {
+        send(.idleTimeoutChanged(settingsStore.load().idleTimeout.timeInterval, at: .now))
     }
 
     func toggleRecording() {
@@ -102,10 +111,7 @@ final class DictationCoordinator {
     }
 
     func handlePendingCommand(expecting requestID: UUID? = nil) {
-        guard let command = ipc?.pendingCommand(), command.requestID != handledCommandID else { return }
-        if let requestID, command.requestID != requestID { return }
-        guard Date.now.timeIntervalSince(command.issuedAt) < Self.staleCommandAge else { return }
-        handledCommandID = command.requestID
+        guard let command = commandGate.accept(ipc?.pendingCommand(), expecting: requestID, at: .now) else { return }
         if command.kind == .start, !machine.isActive { startSession() }
         send(.command(command, at: .now))
     }
@@ -131,14 +137,17 @@ final class DictationCoordinator {
         switch effect {
         case .startSession:
             beginAudioSession()
-        case .startCapture:
+        case .startCapture(let requestID):
             if capture?.running != true { beginAudioSession() }
             capture?.beginTake()
+            scheduleTakeLimit(for: requestID)
         case .stopCaptureAndTranscribe(let requestID):
+            cancelTakeLimit()
             let samples = capture?.finishTake() ?? []
             level = 0
             transcribe(samples: samples, requestID: requestID)
         case .discardCapture:
+            cancelTakeLimit()
             capture?.discardTake()
             level = 0
         case .cancelTranscription:
@@ -159,19 +168,97 @@ final class DictationCoordinator {
     }
 
     private func beginAudioSession() {
+        startHeartbeat()
+        if AudioCapture.permissionUndetermined {
+            Task { [weak self] in
+                let granted = await AudioCapture.requestPermission()
+                guard let self, self.machine.isActive else { return }
+                if granted {
+                    self.beginAudioSession()
+                } else {
+                    self.send(.recordingFailed(message: AudioCaptureError.permissionDenied.userMessage, at: .now))
+                }
+            }
+            return
+        }
         let capture = capture ?? AudioCapture { [weak self] value in
             Task { @MainActor in self?.receiveLevel(value) }
         }
         self.capture = capture
         do {
             try capture.start()
-            startHeartbeat()
         } catch {
             send(.recordingFailed(message: error.userMessage, at: .now))
         }
     }
 
+    private func observeAudioSession() {
+        let center = NotificationCenter.default
+        audioObservers = [
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+                let began = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
+                MainActor.assumeIsolated { self?.audioInterrupted(began: began) }
+            },
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.restartAudio(discardingEngine: false) }
+            },
+            center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.restartAudio(discardingEngine: true) }
+            },
+        ]
+    }
+
+    private func audioInterrupted(began: Bool) {
+        guard machine.isActive else { return }
+        if began {
+            failRecordingIfNeeded(AudioCaptureError.interrupted.userMessage)
+        } else {
+            restartAudio(discardingEngine: false)
+        }
+    }
+
+    private func restartAudio(discardingEngine: Bool) {
+        guard machine.isActive else { return }
+        if discardingEngine {
+            failRecordingIfNeeded(AudioCaptureError.interrupted.userMessage)
+            capture?.stop()
+            capture = nil
+            beginAudioSession()
+            return
+        }
+        do {
+            try capture?.restart()
+        } catch {
+            failRecordingIfNeeded(error.userMessage)
+        }
+    }
+
+    private func failRecordingIfNeeded(_ message: String) {
+        guard case .recording = machine.state else { return }
+        send(.recordingFailed(message: message, at: .now))
+    }
+
+    private func scheduleTakeLimit(for requestID: UUID) {
+        takeLimitTask?.cancel()
+        takeLimitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.maximumTakeDuration))
+            guard !Task.isCancelled else { return }
+            self?.send(.command(KeyboardCommand(requestID: requestID, kind: .stop, issuedAt: .now), at: .now))
+        }
+    }
+
+    private func cancelTakeLimit() {
+        takeLimitTask?.cancel()
+        takeLimitTask = nil
+    }
+
+    private func purgeExpiredFailedTake() {
+        _ = try? failedTakes?.latest()
+    }
+
     private func tearDown() {
+        cancelTakeLimit()
         capture?.stop()
         level = 0
         heartbeatTask?.cancel()
@@ -181,6 +268,7 @@ final class DictationCoordinator {
         transcriptionTask?.cancel()
         transcriptionTask = nil
         liveActivity.end()
+        purgeExpiredFailedTake()
     }
 
     private func startHeartbeat() {
