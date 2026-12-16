@@ -40,7 +40,9 @@ struct RootView: View {
         }
         .onAppear(perform: reloadSettings)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { reloadSettings() }
+            guard phase == .active else { return }
+            reloadSettings()
+            coordinator.appDidBecomeActive()
         }
     }
 

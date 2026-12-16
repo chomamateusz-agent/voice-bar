@@ -1,9 +1,11 @@
 import ActivityKit
 import Foundation
+import os
 import VoiceBarKit
 
 @MainActor
 final class LiveActivityController {
+    nonisolated private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "live-activity")
     private var activity: Activity<VoiceBarActivityAttributes>?
     private var lastState: VoiceBarActivityAttributes.ContentState?
 
@@ -12,16 +14,26 @@ final class LiveActivityController {
             end()
             return
         }
-        guard state != lastState else { return }
-        lastState = state
         let content = ActivityContent(state: state, staleDate: state.idleDeadline)
 
         if let activity, activity.activityState == .active {
+            guard state != lastState else { return }
+            lastState = state
             Task { await Self.updateActivity(id: activity.id, content: content) }
             return
         }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        activity = try? Activity.request(attributes: VoiceBarActivityAttributes(), content: content, pushType: nil)
+        activity = nil
+        lastState = nil
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            Self.logger.notice("Live Activities are disabled for this app")
+            return
+        }
+        do {
+            activity = try Activity.request(attributes: VoiceBarActivityAttributes(), content: content, pushType: nil)
+            lastState = state
+        } catch {
+            Self.logger.error("Requesting Live Activity failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     func end() {

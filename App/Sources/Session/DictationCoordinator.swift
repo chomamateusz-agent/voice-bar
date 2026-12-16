@@ -62,6 +62,10 @@ final class DictationCoordinator {
 
     var isActive: Bool { machine.isActive }
 
+    func appDidBecomeActive() {
+        liveActivity.update(with: machine.snapshot)
+    }
+
     func startSession() {
         machine.idleTimeout = settingsStore.load().idleTimeout.timeInterval
         send(.activate(at: .now))
