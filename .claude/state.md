@@ -27,7 +27,7 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 4. [x] M6: VoiceBarKit (PR #2) (providery, Keychain, IPC, sesja) + testy.
 5. [x] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding — PR #3 scalony `5c7dabc`.
 6. [x] M6: weryfikacja na Symulatorze (11 zrzutów w `docs/screens/`), przegląd Opus 5.5 + gpt-6.1-sol (runda 1, poprawione); `make test` na M6: 124 testy zielone. Raport końcowy wykonawcy 2026-12-16 ~20:20. PR #4 (tylko stan wykonawcy) czeka na runner (rerun 49876620821).
-7. [~] M1: pipeline `make testflight`/`make archive-check` — PR #5 scalony; PR #4 scalony `19bf951`. Dalej: potwierdzenie bundle ID przez właściciela → `IDENTITY_IS_PLACEHOLDER = NO` → `make archive-check` → właściciel zakłada rekord w ASC → `make testflight`.
+7. [~] M1: pipeline — PR #5 scalony `1d0eed3`, PR #4 scalony `19bf951`. Właściciel potwierdził bundle ID 2026-12-16 (PR #6: flaga NO + podpis tożsamością agenta). Automatyczny podpis kluczem API pada („Authentication failed”), więc podpis jak Inbox Swipe/T3 Code (`agent-signing.json`). App ID zarejestrowane przez API z App Groups: app `48844684CC`, keyboard `Y5D7RZ846Q`, widgets `CRHD88S75J`. Czeka na właściciela: App Group `group.pl.coderoad.voicebar` + przypisanie do 3 ID + rekord aplikacji w ASC (SKU `voicebar-001`). Potem: 3× `agent-signing.ts` (profile), `make archive-check`, `make testflight`.
 8. [ ] Raport końcowy dla właściciela (deck) po pierwszym buildzie w TestFlight.
 
 Nieprzetestowane: transkrypcja z prawdziwym kluczem API, wstawianie/cofanie realnego wyniku, wypełniona historia (do sprawdzenia na urządzeniu z TestFlight).
@@ -44,6 +44,8 @@ Nieprzetestowane: transkrypcja z prawdziwym kluczem API, wstawianie/cofanie real
 8. Wykonawca: decyzje 17–34 w `.claude/state/m6-executor.md` (m.in. PR #4 nie scalony bez CI — „scal PR #4 bez CI”).
 9. Pozostałości na M1 (`voice-bar--worktrees/phase-3-simulator*`, `/tmp/voicebar-p4`, bez niewypchniętych commitów) przeniesione do Kosza. Cofnięcie: „przywróć z Kosza phase-3-simulator”.
 10. Wysyłka: eksport + weryfikacja podpisu IPA (app + 2 rozszerzenia w App Group) + `altool`, jak w aeola. Cofnięcie: „cofnij pipeline TestFlight” (zamknąć PR #5).
+12. Podpis TestFlight tożsamością agenta (wspólna z Inbox Swipe/T3 Code) zamiast automatycznego podpisu Xcode. Cofnięcie: „cofnij podpis agenta” (zamknąć PR #6 w tej części).
+13. Rejestracja 3 App ID przez API (usuwalne, dopóki nie ma rekordu aplikacji). Cofnięcie: „usuń App ID VoiceBar”.
 11. Samokontrola wyłączona: fala na M6 zakończona, zostały tylko oczekiwanie na właściciela i obserwowane PR-y. Cofnięcie: „samokontrola co 60”.
 
 ## Uruchomienia
