@@ -157,4 +157,14 @@ struct TextEnhancerTests {
         }
         #expect(server.requests.isEmpty)
     }
+
+    @Test(arguments: [ProviderID.openAI, .groq, .gemini])
+    func truncatedResponseIsRejected(provider: ProviderID) async {
+        let server = MockServer.replying(provider == .gemini
+            ? .json(200, #"{"candidates":[{"content":{"parts":[{"text":"Dzień"}]},"finishReason":"MAX_TOKENS"}]}"#)
+            : .json(200, #"{"choices":[{"message":{"content":"Dzień"},"finish_reason":"length"}]}"#))
+        await #expect(throws: TranscriptionError.invalidResponse) {
+            try await enhancer(provider, server: server).enhance("Dzień dobry. Druga część.", language: .polish)
+        }
+    }
 }

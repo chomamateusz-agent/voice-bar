@@ -127,8 +127,8 @@ struct OnboardingView: View {
     private func refreshStatus() {
         let status = coordinator.keyboardStatus()
         let keyboards = UserDefaults.standard.stringArray(forKey: "AppleKeyboards") ?? []
-        keyboardAdded = keyboards.contains(AppIdentity.keyboardBundleID) || status != nil
-        fullAccess = status?.hasFullAccess == true
+        keyboardAdded = keyboards.contains(AppIdentity.keyboardBundleID)
+        fullAccess = keyboardAdded && status?.hasFullAccess == true
         microphoneAllowed = AudioCapture.hasPermission
         if coordinator.isActive { startedSession = true }
     }

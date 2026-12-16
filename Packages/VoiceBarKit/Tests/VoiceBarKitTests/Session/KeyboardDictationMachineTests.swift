@@ -122,4 +122,37 @@ import Testing
         _ = machine.handle(.snapshotChanged(snapshot(.error, id, error: "Brak mikrofonu"), hostAlive: true, at: at(1)))
         #expect(machine.state == .error(message: "Brak mikrofonu"))
     }
+
+    @Test func cancelledRequestIsNotReadoptedFromLateSnapshot() {
+        var machine = connected()
+        _ = machine.handle(.cancelTapped(at: at(1)))
+        _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1.1)))
+        #expect(machine.state == .idle)
+        _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(1.2)))
+        #expect(machine.state == .idle)
+        #expect(machine.handle(.resultArrived(.success(id, text: "x", at: at(2)))).isEmpty)
+    }
+
+    @Test func disappearingWhileRecordingStopsAndAbandonsRequest() {
+        var machine = connected()
+        let effects = machine.handle(.disappeared(at: at(3)))
+        #expect(effects == [.send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: at(3)))])
+        #expect(machine.state == .idle)
+        _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(4)))
+        #expect(machine.state == .idle)
+    }
+
+    @Test func disappearingWhileConnectingKeepsFallbackAlive() {
+        var machine = KeyboardDictationMachine()
+        _ = machine.handle(.micTapped(newRequestID: id, at: t0))
+        _ = machine.handle(.tick(at: at(2.1), hostAlive: false))
+        #expect(machine.handle(.disappeared(at: at(2.2))).isEmpty)
+        #expect(machine.state == .connecting(requestID: id, since: t0, openedHostApp: true))
+    }
+
+    @Test func hostReturningToReadyReleasesOwnRequest() {
+        var machine = connected()
+        _ = machine.handle(.snapshotChanged(snapshot(.ready, id), hostAlive: true, at: at(2)))
+        #expect(machine.state == .idle)
+    }
 }

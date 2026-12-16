@@ -98,6 +98,23 @@ struct FileStoreTests {
         try store.clear()
     }
 
+    @Test func clearingRetriedTakeKeepsNewerFailure() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FailedTakeStore(directory: directory)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let retried = UUID()
+        let newer = FailedTakeMetadata(
+            requestID: UUID(), createdAt: now, provider: .gemini, model: "gemini-transcribe-1",
+            language: .polish, duration: 1
+        )
+        try store.save(audio: Data([9]), metadata: newer)
+        try store.clear(requestID: retried)
+        #expect(try store.latest(now: now)?.metadata == newer)
+        try store.clear(requestID: newer.requestID)
+        #expect(try store.latest(now: now) == nil)
+    }
+
     @Test func failedTakeAudioAndMetadataStayTogetherDuringConcurrentSaves() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

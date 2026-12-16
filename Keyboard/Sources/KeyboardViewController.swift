@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ticker: Timer?
     private var settings = AppSettings()
     private var undo = InsertionUndo()
+    private var requestDocument: (requestID: UUID, document: UUID)?
     private var machine = KeyboardDictationMachine(
         lastInsertedRequestID: UserDefaults.standard.string(forKey: KeyboardViewController.lastInsertedKey).flatMap(UUID.init)
     )
@@ -43,6 +44,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        handle(.disappeared(at: .now))
         disconnect()
     }
 
@@ -116,6 +118,7 @@ final class KeyboardViewController: UIInputViewController {
         let now = Date.now
         switch notification {
         case .state:
+            if let result = ipc.result() { handle(.resultArrived(result)) }
             guard let snapshot = ipc.snapshot() else { break }
             handle(.snapshotChanged(snapshot, hostAlive: ipc.isHostAlive(at: now), at: now))
         case .level:
@@ -144,7 +147,10 @@ final class KeyboardViewController: UIInputViewController {
         switch effect {
         case .send(let command):
             try? ipc?.send(command)
-            if command.kind == .start { haptic(.medium) }
+            if command.kind == .start {
+                requestDocument = (command.requestID, textDocumentProxy.documentIdentifier)
+                haptic(.medium)
+            }
         case .openHostApp(let requestID):
             var components = URLComponents()
             components.scheme = AppIdentity.urlScheme
@@ -152,8 +158,9 @@ final class KeyboardViewController: UIInputViewController {
             components.queryItems = [URLQueryItem(name: "request", value: requestID.uuidString)]
             if let url = components.url { openHostApp(url) }
         case .insert(let text, let requestID):
-            insert(text)
             UserDefaults.standard.set(requestID.uuidString, forKey: Self.lastInsertedKey)
+            guard isSameDocument(for: requestID) else { return }
+            insert(text)
             haptic(.light)
         }
     }
@@ -163,6 +170,12 @@ final class KeyboardViewController: UIInputViewController {
         if settings.enterAfterInsertion { text += "\n" }
         textDocumentProxy.insertText(text)
         undo.record(text)
+    }
+
+    private func isSameDocument(for requestID: UUID) -> Bool {
+        guard let owner = requestDocument, owner.requestID == requestID else { return true }
+        requestDocument = nil
+        return owner.document == textDocumentProxy.documentIdentifier
     }
 
     private func undoLastInsertion() {

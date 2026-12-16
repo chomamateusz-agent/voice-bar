@@ -32,7 +32,9 @@ public struct ChatCompletionsEnhancer: TextEnhancer {
         ))
         let data = try await EnhancementRequest.send(request, configuration: configuration)
         guard let decoded = try? JSONDecoder().decode(ResponseBody.self, from: data),
-              let content = decoded.choices.first?.message.content else {
+              let choice = decoded.choices.first,
+              choice.finishReason == nil || choice.finishReason == "stop",
+              let content = choice.message.content else {
             throw .invalidResponse
         }
         return content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,6 +62,12 @@ public struct ChatCompletionsEnhancer: TextEnhancer {
 
         struct Choice: Decodable {
             let message: ResponseMessage
+            let finishReason: String?
+
+            enum CodingKeys: String, CodingKey {
+                case message
+                case finishReason = "finish_reason"
+            }
         }
 
         struct ResponseMessage: Decodable {

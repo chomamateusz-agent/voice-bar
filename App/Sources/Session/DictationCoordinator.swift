@@ -358,7 +358,7 @@ final class DictationCoordinator {
         let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
         if case .success(let text, let rawText, let enhanced) = outcome {
             record(text: text, rawText: rawText, enhanced: enhanced, provider: provider, model: model, language: settings.language)
-            try? failedTakes?.clear()
+            try? failedTakes?.clear(requestID: take.metadata.requestID)
         }
         return outcome
     }

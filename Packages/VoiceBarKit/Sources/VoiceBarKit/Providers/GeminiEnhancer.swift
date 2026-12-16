@@ -25,7 +25,9 @@ public struct GeminiEnhancer: TextEnhancer {
         ))
         let data = try await EnhancementRequest.send(request, configuration: configuration)
         guard let decoded = try? JSONDecoder().decode(ResponseBody.self, from: data),
-              let parts = decoded.candidates.first?.content?.parts else {
+              let candidate = decoded.candidates.first,
+              candidate.finishReason == nil || candidate.finishReason == "STOP",
+              let parts = candidate.content?.parts else {
             throw .invalidResponse
         }
         return parts.compactMap(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,6 +57,7 @@ public struct GeminiEnhancer: TextEnhancer {
 
         struct Candidate: Decodable {
             let content: ResponseContent?
+            let finishReason: String?
         }
 
         struct ResponseContent: Decodable {
