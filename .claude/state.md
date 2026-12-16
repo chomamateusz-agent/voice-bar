@@ -24,8 +24,8 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 1. [x] Repo + spec (`docs/spec-v1.md`) + zasady (`CLAUDE.md`) + release (`docs/release.md`).
 2. [x] M6: klon + projekt T3 `mcp:ebbbf146-23ab-42b2-8ec7-170ac00e8f4a` gotowe; inspekcja środowiska = faza 0 wykonawcy.
 3. [x] M6: szkielet (PR #1, CI zielone: kit + app na runnerze xcode-27) XcodeGen (4 targety + testy), `make test` zielone.
-4. [~] M6: VoiceBarKit (PR #2 w toku) (providery, Keychain, IPC, sesja) + testy.
-5. [ ] M6: klawiatura, aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
+4. [x] M6: VoiceBarKit (PR #2) (providery, Keychain, IPC, sesja) + testy.
+5. [~] M6: klawiatura (PR #3), aplikacja-host (sesja audio w tle, Live Activity), ustawienia, onboarding.
 6. [ ] M6: weryfikacja UI na Symulatorze (device_*), przegląd kodu (Opus 5.5 + gpt-6.1-sol).
 7. [ ] M1: potwierdzenie bundle ID przez właściciela → rekord w ASC → `make testflight`.
 
@@ -49,3 +49,4 @@ Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90
 
 - 2026-12-16 18:10: M6 nie ma Xcode (tylko CLT). Obejście bez Apple ID: M1 serwuje tar `/Applications/Xcode.app` (27.2, 3,7 GB) po tailnecie (`bun claude-tmp/xcode-share/serve.ts`, port 9417, ~90 min); M6 rozpakowuje i używa `DEVELOPER_DIR` bez `xcode-select`. Do czasu działającego Xcode na M6 bramki `make test` idą na M1 przez delegate_task (bez podpisu). Ewentualna jedna komenda sudo (licencja/first launch) → właściciel.
 - 2026-12-16 18:40: Xcode 27.2 (27B52) rozpakowany na M6 w /Applications (codesign OK). Udział `/xcode-share` zdjęty z Serve na M1, serwer zatrzymany, katalog usunięty. Czeka na właściciela: jedna komenda sudo na M6 (xcode-select + licencja + first launch); potem wykonawca sam pobiera platformę iOS.
+- 2026-12-16 19:39: właściciel uruchomił sudo na M6; first launch OK (`checkFirstLaunchStatus` 0). Blokada zdjęta. M6 pobiera platformę iOS. PR #3 (faza 3): bramka M1 zielona (124 testy), Live Activity zweryfikowana; CI czekało na runner, ponowione.
