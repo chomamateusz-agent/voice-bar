@@ -2,7 +2,7 @@ import ActivityKit
 import Foundation
 
 struct VoiceBarActivityAttributes: ActivityAttributes {
-    enum Phase: String, Codable, Hashable {
+    enum Phase: String, Codable, Hashable, Sendable {
         case ready
         case recording
         case transcribing
@@ -27,7 +27,7 @@ struct VoiceBarActivityAttributes: ActivityAttributes {
         }
     }
 
-    struct ContentState: Codable, Hashable {
+    struct ContentState: Codable, Hashable, Sendable {
         var phase: Phase
         var idleDeadline: Date?
         var recordingStartedAt: Date?

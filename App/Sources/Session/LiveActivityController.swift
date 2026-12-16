@@ -17,7 +17,7 @@ final class LiveActivityController {
         let content = ActivityContent(state: state, staleDate: state.idleDeadline)
 
         if let activity, activity.activityState == .active {
-            Task { await activity.update(content) }
+            Task { await Self.updateActivity(id: activity.id, content: content) }
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -28,13 +28,26 @@ final class LiveActivityController {
         lastState = nil
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        Task { await Self.endActivity(id: activity.id) }
     }
 
     func endOrphanedActivities() {
         for orphan in Activity<VoiceBarActivityAttributes>.activities where orphan.id != activity?.id {
-            Task { await orphan.end(nil, dismissalPolicy: .immediate) }
+            Task { await Self.endActivity(id: orphan.id) }
         }
+    }
+
+    nonisolated private static func updateActivity(
+        id: String,
+        content: ActivityContent<VoiceBarActivityAttributes.ContentState>
+    ) async {
+        guard let activity = Activity<VoiceBarActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.update(content)
+    }
+
+    nonisolated private static func endActivity(id: String) async {
+        guard let activity = Activity<VoiceBarActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.end(nil, dismissalPolicy: .immediate)
     }
 
     static func contentState(for snapshot: SessionSnapshot) -> VoiceBarActivityAttributes.ContentState? {
