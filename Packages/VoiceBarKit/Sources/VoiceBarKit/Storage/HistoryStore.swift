@@ -31,7 +31,7 @@ public final class HistoryStore: Sendable {
     private let lock = OSAllocatedUnfairLock()
 
     public init(directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createBackupExcludedDirectory(at: directory)
         file = directory.appending(path: "history.json", directoryHint: .notDirectory)
     }
 

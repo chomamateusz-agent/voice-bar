@@ -37,7 +37,7 @@ public final class FailedTakeStore: Sendable {
     private let lock = OSAllocatedUnfairLock()
 
     public init(directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createBackupExcludedDirectory(at: directory)
         file = directory.appending(path: "failed-take.json", directoryHint: .notDirectory)
     }
 

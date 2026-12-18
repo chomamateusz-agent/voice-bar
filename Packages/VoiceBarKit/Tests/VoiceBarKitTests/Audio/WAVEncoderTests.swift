@@ -60,4 +60,21 @@ struct WAVEncoderTests {
         #expect(payload.duration == 0.5)
         #expect(payload.data == WAVEncoder.encode(floatSamples: samples, sampleRate: 10, channels: 2))
     }
+
+    @Test func tenMinuteTakeEncodesInOneBulkPassWithExactPayload() {
+        let sampleCount = 10 * 60 * 16_000
+        let samples = [Int16](unsafeUninitializedCapacity: sampleCount) { buffer, count in
+            for index in 0..<sampleCount { buffer[index] = Int16(truncatingIfNeeded: index &* 7919) }
+            count = sampleCount
+        }
+        let clock = ContinuousClock()
+        var data = Data()
+        let elapsed = clock.measure { data = WAVEncoder.encode(samples: samples) }
+
+        #expect(elapsed < .seconds(1))
+        #expect(data.count == 44 + sampleCount * 2)
+        #expect(uint32(data, at: 4) == UInt32(36 + sampleCount * 2))
+        #expect(uint32(data, at: 40) == UInt32(sampleCount * 2))
+        #expect(Data(data[44...]) == samples.map(\.littleEndian).withUnsafeBytes { Data($0) })
+    }
 }

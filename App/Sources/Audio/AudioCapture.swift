@@ -1,6 +1,7 @@
 import AVFAudio
 import Foundation
 import os
+import VoiceBarKit
 
 enum AudioCaptureError: Error, Equatable {
     case permissionDenied
@@ -23,13 +24,8 @@ enum AudioCaptureError: Error, Equatable {
 final class AudioCapture: @unchecked Sendable {
     static let sampleRate: Double = 16_000
 
-    private struct Buffer {
-        var isCapturing = false
-        var samples: [Int16] = []
-    }
-
     private let engine = AVAudioEngine()
-    private let buffer = OSAllocatedUnfairLock(initialState: Buffer())
+    private let take = TakeBuffer()
     private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: AudioCapture.sampleRate, channels: 1, interleaved: true)!
     private let onLevel: @Sendable (Float) -> Void
     private var isRunning = false
@@ -89,9 +85,9 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     func stop() {
+        take.reset()
         guard isRunning else { return }
         stopEngine()
-        buffer.withLock { $0 = Buffer() }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -103,20 +99,18 @@ final class AudioCapture: @unchecked Sendable {
 
     var running: Bool { isRunning && engine.isRunning }
 
+    var isCapturing: Bool { take.isCapturing }
+
     func beginTake() {
-        buffer.withLock { $0 = Buffer(isCapturing: true, samples: []) }
+        take.begin()
     }
 
     func finishTake() -> [Int16] {
-        buffer.withLock { state in
-            let samples = state.samples
-            state = Buffer()
-            return samples
-        }
+        take.finish()
     }
 
     func discardTake() {
-        buffer.withLock { $0 = Buffer() }
+        take.reset()
     }
 
     private func process(_ pcm: AVAudioPCMBuffer, converter: AVAudioConverter) {
@@ -141,11 +135,7 @@ final class AudioCapture: @unchecked Sendable {
         guard conversionError == nil, let channel = converted.int16ChannelData?[0] else { return }
 
         let samples = Array(UnsafeBufferPointer(start: channel, count: Int(converted.frameLength)))
-        let isCapturing = buffer.withLock { state in
-            if state.isCapturing { state.samples.append(contentsOf: samples) }
-            return state.isCapturing
-        }
-        if isCapturing { onLevel(Self.level(of: samples)) }
+        if take.append(samples) { onLevel(Self.level(of: samples)) }
     }
 
     static func level(of samples: [Int16]) -> Float {

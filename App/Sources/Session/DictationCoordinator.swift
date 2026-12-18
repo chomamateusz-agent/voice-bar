@@ -142,9 +142,8 @@ final class DictationCoordinator {
         case .startSession:
             beginAudioSession()
         case .startCapture(let requestID):
-            if capture?.running != true { beginAudioSession() }
-            capture?.beginTake()
-            scheduleTakeLimit(for: requestID)
+            guard capture?.running == true || beginAudioSession() else { return }
+            beginTake(for: requestID)
         case .stopCaptureAndTranscribe(let requestID):
             cancelTakeLimit()
             let samples = capture?.finishTake() ?? []
@@ -171,19 +170,15 @@ final class DictationCoordinator {
         }
     }
 
-    private func beginAudioSession() {
+    @discardableResult
+    private func beginAudioSession() -> Bool {
         startHeartbeat()
         if AudioCapture.permissionUndetermined {
             Task { [weak self] in
                 let granted = await AudioCapture.requestPermission()
-                guard let self, self.machine.isActive else { return }
-                if granted {
-                    self.beginAudioSession()
-                } else {
-                    self.send(.recordingFailed(message: AudioCaptureError.permissionDenied.userMessage, at: .now))
-                }
+                self?.microphonePermissionResolved(granted: granted)
             }
-            return
+            return false
         }
         let capture = capture ?? AudioCapture { [weak self] value in
             Task { @MainActor in self?.receiveLevel(value) }
@@ -191,9 +186,26 @@ final class DictationCoordinator {
         self.capture = capture
         do {
             try capture.start()
+            return true
         } catch {
             send(.recordingFailed(message: error.userMessage, at: .now))
+            return false
         }
+    }
+
+    private func microphonePermissionResolved(granted: Bool) {
+        guard machine.isActive else { return }
+        guard granted else {
+            send(.recordingFailed(message: AudioCaptureError.permissionDenied.userMessage, at: .now))
+            return
+        }
+        guard beginAudioSession(), case .recording(let requestID, _) = machine.state, capture?.isCapturing != true else { return }
+        beginTake(for: requestID)
+    }
+
+    private func beginTake(for requestID: UUID) {
+        capture?.beginTake()
+        scheduleTakeLimit(for: requestID)
     }
 
     private func observeAudioSession() {
@@ -258,7 +270,8 @@ final class DictationCoordinator {
     }
 
     private func purgeExpiredFailedTake() {
-        _ = try? failedTakes?.latest()
+        let failedTakes = failedTakes
+        Task { await Self.offMainActor { _ = try? failedTakes?.latest() } }
     }
 
     private func tearDown() {
@@ -308,8 +321,8 @@ final class DictationCoordinator {
     }
 
     private func transcribe(samples: [Int16], requestID: UUID) {
-        let payload = AudioPayload.wav(samples: samples, sampleRate: Int(AudioCapture.sampleRate))
-        guard payload.duration >= Self.minimumTakeDuration else {
+        let sampleRate = Int(AudioCapture.sampleRate)
+        guard Double(samples.count) / Double(sampleRate) >= Self.minimumTakeDuration else {
             send(.transcriptionFailed(requestID: requestID, message: TranscriptionError.audioUnavailable.userMessage, at: .now))
             return
         }
@@ -317,17 +330,30 @@ final class DictationCoordinator {
         let provider = settings.transcriptionProvider
         let model = settings.transcriptionModel(for: provider)
         let secrets = secrets
+        let failedTakes = failedTakes
         transcriptionTask = Task { [weak self] in
+            let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
             let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
             guard !Task.isCancelled else { return }
-            self?.finish(outcome, requestID: requestID, payload: payload, provider: provider, model: model, language: settings.language)
+            if case .failure(let error) = outcome, error != .cancelled {
+                let metadata = FailedTakeMetadata(
+                    requestID: requestID,
+                    createdAt: .now,
+                    provider: provider,
+                    model: model,
+                    language: settings.language,
+                    duration: payload.duration
+                )
+                await Self.offMainActor { try? failedTakes?.save(audio: payload.data, metadata: metadata) }
+                guard !Task.isCancelled else { return }
+            }
+            self?.finish(outcome, requestID: requestID, provider: provider, model: model, language: settings.language)
         }
     }
 
     private func finish(
         _ outcome: DictationOutcome,
         requestID: UUID,
-        payload: AudioPayload,
         provider: ProviderID,
         model: String,
         language: TranscriptionLanguage
@@ -339,32 +365,27 @@ final class DictationCoordinator {
             try? failedTakes?.clear()
             send(.transcriptionFinished(requestID: requestID, text: text, at: .now))
         case .failure(let error):
-            if error != .cancelled {
-                let metadata = FailedTakeMetadata(
-                    requestID: requestID,
-                    createdAt: .now,
-                    provider: provider,
-                    model: model,
-                    language: language,
-                    duration: payload.duration
-                )
-                try? failedTakes?.save(audio: payload.data, metadata: metadata)
-            }
             send(.transcriptionFailed(requestID: requestID, message: error.userMessage, at: .now))
         }
     }
 
     func retryFailedTake(provider: ProviderID, model: String) async -> DictationOutcome {
-        guard let take = try? failedTakes?.latest() else { return .failure(.audioUnavailable) }
+        let failedTakes = failedTakes
+        guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }) else { return .failure(.audioUnavailable) }
         var settings = settingsStore.load()
         settings.language = take.metadata.language
         let payload = AudioPayload(data: take.audio, duration: take.metadata.duration)
         let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
         if case .success(let text, let rawText, let enhanced) = outcome {
             record(text: text, rawText: rawText, enhanced: enhanced, provider: provider, model: model, language: settings.language)
-            try? failedTakes?.clear(requestID: take.metadata.requestID)
+            await Self.offMainActor { try? failedTakes?.clear(requestID: take.metadata.requestID) }
         }
         return outcome
+    }
+
+    @concurrent
+    nonisolated private static func offMainActor<Value: Sendable>(_ work: @Sendable () -> Value) async -> Value {
+        work()
     }
 
     private func record(text: String, rawText: String, enhanced: Bool, provider: ProviderID, model: String, language: TranscriptionLanguage) {
