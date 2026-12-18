@@ -5,6 +5,8 @@ import Testing
 @Suite struct KeyboardDictationMachineTests {
     let t0 = Date(timeIntervalSince1970: 2_000)
     let id = UUID()
+    let document = UUID()
+    let otherDocument = UUID()
 
     func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
@@ -12,17 +14,24 @@ import Testing
         SessionSnapshot(phase: phase, requestID: requestID, recordingStartedAt: phase == .recording ? t0 : nil, errorMessage: error, updatedAt: t0)
     }
 
+    func fresh(origin: DictationOrigin? = nil, in documentID: UUID? = nil) -> KeyboardDictationMachine {
+        KeyboardDictationMachine(origin: origin, documentID: documentID ?? document)
+    }
+
     func connected() -> KeyboardDictationMachine {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(0.3)))
         return machine
     }
 
     @Test func micTapSendsStartAndHostAckStartsRecording() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         let effects = machine.handle(.micTapped(newRequestID: id, at: t0))
-        #expect(effects == [.send(KeyboardCommand(requestID: id, kind: .start, issuedAt: t0))])
+        #expect(effects == [
+            .recordOrigin(DictationOrigin(requestID: id, documentID: document)),
+            .send(KeyboardCommand(requestID: id, kind: .start, issuedAt: t0)),
+        ])
         #expect(machine.state == .connecting(requestID: id, since: t0, openedHostApp: false))
 
         _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(0.3)))
@@ -30,7 +39,7 @@ import Testing
     }
 
     @Test func noAckWithinTwoSecondsOpensHostAppOnce() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         #expect(machine.handle(.tick(at: at(1), hostAlive: false)).isEmpty)
         #expect(machine.handle(.tick(at: at(2), hostAlive: false)) == [.openHostApp(requestID: id)])
@@ -38,13 +47,13 @@ import Testing
     }
 
     @Test func liveHostDoesNotTriggerFallback() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         #expect(machine.handle(.tick(at: at(2.5), hostAlive: true)).isEmpty)
     }
 
     @Test func connectTimeoutBecomesError() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         _ = machine.handle(.tick(at: at(15), hostAlive: false))
         #expect(machine.state == .error(message: KeyboardDictationMessages.hostUnreachable))
@@ -57,7 +66,7 @@ import Testing
         #expect(machine.state == .transcribing(requestID: id, since: at(4)))
 
         let result = DictationResult.success(id, text: "Dzień dobry", at: at(5))
-        #expect(machine.handle(.resultArrived(result)) == [.insert(text: "Dzień dobry", requestID: id)])
+        #expect(machine.handle(.resultArrived(result)) == [.insert(text: "Dzień dobry", requestID: id), .discardResult(requestID: id)])
         #expect(machine.state == .idle)
         #expect(machine.handle(.resultArrived(result)).isEmpty)
     }
@@ -80,26 +89,31 @@ import Testing
 
     @Test func cancelSendsCancelForCurrentRequest() {
         var machine = connected()
-        #expect(machine.handle(.cancelTapped(at: at(1))) == [.send(KeyboardCommand(requestID: id, kind: .cancel, issuedAt: at(1)))])
+        #expect(machine.handle(.cancelTapped(at: at(1))) == [
+            .recordOrigin(.abandoned(id)),
+            .send(KeyboardCommand(requestID: id, kind: .cancel, issuedAt: at(1))),
+        ])
         #expect(machine.state == .idle)
-        var idle = KeyboardDictationMachine()
+        var idle = fresh()
         #expect(idle.handle(.cancelTapped(at: t0)).isEmpty)
     }
 
     @Test func freshInstanceAdoptsLiveRecordingAfterFallback() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh(origin: DictationOrigin(requestID: id, documentID: document))
         _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
         #expect(machine.state == .recording(requestID: id, startedAt: t0))
     }
 
     @Test func staleRecordingSnapshotFromDeadHostIsIgnored() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh(origin: DictationOrigin(requestID: id, documentID: document))
         _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: false, at: at(1)))
         #expect(machine.state == .idle)
     }
 
     @Test func alreadyInsertedTranscriptionIsNotAdoptedAgain() {
-        var machine = KeyboardDictationMachine(lastInsertedRequestID: id)
+        var machine = KeyboardDictationMachine(
+            lastInsertedRequestID: id, origin: DictationOrigin(requestID: id, documentID: document), documentID: document
+        )
         _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(1)))
         #expect(machine.state == .idle)
     }
@@ -117,7 +131,7 @@ import Testing
     }
 
     @Test func hostErrorForOwnRequestIsShown() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         _ = machine.handle(.snapshotChanged(snapshot(.error, id, error: "Brak mikrofonu"), hostAlive: true, at: at(1)))
         #expect(machine.state == .error(message: "Brak mikrofonu"))
@@ -136,14 +150,14 @@ import Testing
     @Test func disappearingWhileRecordingStopsAndAbandonsRequest() {
         var machine = connected()
         let effects = machine.handle(.disappeared(at: at(3)))
-        #expect(effects == [.send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: at(3)))])
+        #expect(effects == [.recordOrigin(.abandoned(id)), .send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: at(3)))])
         #expect(machine.state == .idle)
         _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(4)))
         #expect(machine.state == .idle)
     }
 
     @Test func disappearingWhileConnectingKeepsFallbackAlive() {
-        var machine = KeyboardDictationMachine()
+        var machine = fresh()
         _ = machine.handle(.micTapped(newRequestID: id, at: t0))
         _ = machine.handle(.tick(at: at(2.1), hostAlive: false))
         #expect(machine.handle(.disappeared(at: at(2.2))).isEmpty)
@@ -154,5 +168,84 @@ import Testing
         var machine = connected()
         _ = machine.handle(.snapshotChanged(snapshot(.ready, id), hostAlive: true, at: at(2)))
         #expect(machine.state == .idle)
+    }
+
+    func recordedOrigin(in effects: [KeyboardDictationEffect]) -> DictationOrigin? {
+        effects.compactMap { effect -> DictationOrigin? in
+            if case .recordOrigin(let origin) = effect { return origin }
+            return nil
+        }.last
+    }
+
+    @Test func originRecordedAtStartLetsSameDocumentAdoptAfterFallback() {
+        var origin = fresh()
+        let started = recordedOrigin(in: origin.handle(.micTapped(newRequestID: id, at: t0)))
+        var successor = fresh(origin: started)
+        _ = successor.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(3)))
+        #expect(successor.state == .transcribing(requestID: id, since: at(3)))
+        let result = DictationResult.success(id, text: "Tekst", at: at(4))
+        #expect(successor.handle(.resultArrived(result)) == [.insert(text: "Tekst", requestID: id), .discardResult(requestID: id)])
+    }
+
+    @Test func requestAbandonedByAnotherInstanceIsNeverAdoptedOrInserted() {
+        var origin = connected()
+        _ = origin.handle(.micTapped(newRequestID: UUID(), at: at(1)))
+        let persisted = recordedOrigin(in: origin.handle(.disappeared(at: at(2))))
+        #expect(persisted == .abandoned(id))
+
+        var successor = fresh(origin: persisted)
+        _ = successor.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(3)))
+        #expect(successor.state == .idle)
+        _ = successor.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(3)))
+        #expect(successor.state == .idle)
+        #expect(successor.handle(.resultArrived(.success(id, text: "prywatne", at: at(4)))).isEmpty)
+    }
+
+    @Test func instanceInForeignDocumentCannotAdoptSession() {
+        let persisted = DictationOrigin(requestID: id, documentID: document)
+        var foreign = fresh(origin: persisted, in: otherDocument)
+        _ = foreign.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
+        #expect(foreign.state == .idle)
+        _ = foreign.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(2)))
+        #expect(foreign.state == .idle)
+        #expect(foreign.handle(.resultArrived(.success(id, text: "prywatne", at: at(3)))).isEmpty)
+    }
+
+    @Test func unknownOriginFailsClosed() {
+        var withoutOrigin = fresh()
+        _ = withoutOrigin.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(1)))
+        #expect(withoutOrigin.state == .idle)
+
+        var withoutDocument = KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: nil), documentID: document)
+        _ = withoutDocument.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(1)))
+        #expect(withoutDocument.state == .idle)
+
+        var unknownCurrentDocument = KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: document))
+        _ = unknownCurrentDocument.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(1)))
+        #expect(unknownCurrentDocument.state == .idle)
+    }
+
+    @Test func resultForDocumentLeftMidTakeIsDiscardedNotInserted() {
+        var machine = connected()
+        _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
+        machine.documentID = otherDocument
+        let effects = machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2))))
+        #expect(effects == [.recordOrigin(.abandoned(id)), .discardResult(requestID: id)])
+        #expect(machine.state == .idle)
+    }
+
+    @Test func abandoningDoesNotOverwriteNewerOriginFromAnotherInstance() {
+        var stale = connected()
+        let newer = DictationOrigin(requestID: UUID(), documentID: otherDocument)
+        stale.origin = newer
+        let effects = stale.handle(.disappeared(at: at(2)))
+        #expect(effects == [.send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: at(2)))])
+        #expect(stale.origin == newer)
+    }
+
+    @Test func failureResultIsDiscardedAfterShowingError() {
+        var machine = connected()
+        _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
+        #expect(machine.handle(.resultArrived(.failure(id, message: "Błąd", at: at(2)))) == [.discardResult(requestID: id)])
     }
 }

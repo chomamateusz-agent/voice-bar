@@ -12,7 +12,6 @@ final class KeyboardViewController: UIInputViewController {
     private var ticker: Timer?
     private var settings = AppSettings()
     private var undo = InsertionUndo()
-    private var requestDocument: (requestID: UUID, document: UUID)?
     private var machine = KeyboardDictationMachine(
         lastInsertedRequestID: UserDefaults.standard.string(forKey: KeyboardViewController.lastInsertedKey).flatMap(UUID.init)
     )
@@ -138,6 +137,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handle(_ event: KeyboardDictationEvent) {
+        if let ipc { machine.origin = ipc.origin() }
+        machine.documentID = textDocumentProxy.documentIdentifier
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
@@ -147,10 +148,7 @@ final class KeyboardViewController: UIInputViewController {
         switch effect {
         case .send(let command):
             try? ipc?.send(command)
-            if command.kind == .start {
-                requestDocument = (command.requestID, textDocumentProxy.documentIdentifier)
-                haptic(.medium)
-            }
+            if command.kind == .start { haptic(.medium) }
         case .openHostApp(let requestID):
             var components = URLComponents()
             components.scheme = AppIdentity.urlScheme
@@ -159,9 +157,12 @@ final class KeyboardViewController: UIInputViewController {
             if let url = components.url { openHostApp(url) }
         case .insert(let text, let requestID):
             UserDefaults.standard.set(requestID.uuidString, forKey: Self.lastInsertedKey)
-            guard isSameDocument(for: requestID) else { return }
             insert(text)
             haptic(.light)
+        case .recordOrigin(let origin):
+            try? ipc?.record(origin)
+        case .discardResult(let requestID):
+            ipc?.discardResult(for: requestID)
         }
     }
 
@@ -170,12 +171,6 @@ final class KeyboardViewController: UIInputViewController {
         if settings.enterAfterInsertion { text += "\n" }
         textDocumentProxy.insertText(text)
         undo.record(text)
-    }
-
-    private func isSameDocument(for requestID: UUID) -> Bool {
-        guard let owner = requestDocument, owner.requestID == requestID else { return true }
-        requestDocument = nil
-        return owner.document == textDocumentProxy.documentIdentifier
     }
 
     private func undoLastInsertion() {

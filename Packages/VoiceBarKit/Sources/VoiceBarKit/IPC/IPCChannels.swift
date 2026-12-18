@@ -36,6 +36,19 @@ public struct KeyboardIPCClient: Sendable {
         store.read(DictationResult.self, from: .result)
     }
 
+    public func discardResult(for requestID: UUID) {
+        guard result()?.requestID == requestID else { return }
+        store.remove(.result)
+    }
+
+    public func origin() -> DictationOrigin? {
+        store.read(DictationOrigin.self, from: .origin)
+    }
+
+    public func record(_ origin: DictationOrigin) throws {
+        try store.write(origin, to: .origin)
+    }
+
     public func isHostAlive(at now: Date) -> Bool {
         guard let heartbeat = heartbeat(), let snapshot = snapshot() else { return false }
         return snapshot.phase != .inactive && heartbeat.isAlive(at: now)

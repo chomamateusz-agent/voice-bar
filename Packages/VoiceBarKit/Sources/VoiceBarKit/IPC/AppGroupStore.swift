@@ -7,6 +7,7 @@ public enum IPCFile: String, CaseIterable, Sendable {
     case level = "level.json"
     case result = "result.json"
     case keyboardStatus = "keyboard.json"
+    case origin = "origin.json"
 }
 
 public final class AppGroupStore: Sendable {
