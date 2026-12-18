@@ -39,13 +39,16 @@ final class KeyboardBarView: UIView {
     }
 
     func applyReturnKeyType(_ type: UIReturnKeyType?) {
-        let symbol = switch type {
+        returnButton.configuration?.image = UIImage(systemName: Self.returnSymbol(for: type))
+    }
+
+    static func returnSymbol(for type: UIReturnKeyType?) -> String {
+        switch type {
         case .search, .google, .yahoo: "magnifyingglass"
         case .send: "paperplane"
         case .go, .join, .route, .next, .continue: "arrow.right"
         default: "return"
         }
-        returnButton.configuration?.image = UIImage(systemName: symbol)
     }
 
     func render(_ state: KeyboardDictationState, now: Date, canUndo: Bool) {
@@ -259,51 +262,76 @@ final class RepeatingButton: UIButton {
     }
 }
 
-final class FullAccessHintView: UIView {
+final class BasicInputBarView: UIView {
+    var onKey: ((KeyboardKey) -> Void)?
     var onOpenApp: (() -> Void)?
-    var onNextKeyboard: (() -> Void)?
     let globeButton = KeyboardBarView.keyButton(symbol: "globe", label: "Następna klawiatura")
-
-    var showsGlobeKey = false {
-        didSet { globeButton.isHidden = !showsGlobeKey }
-    }
+    private let spaceButton = KeyboardBarView.keyButton(symbol: "space", label: "Spacja")
+    private let backspaceButton = RepeatingButton(configuration: KeyboardBarView.keyConfiguration(symbol: "delete.left"))
+    private let returnButton = KeyboardBarView.keyButton(symbol: "return", label: "Enter")
+    private let banner = UIStackView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let label = UILabel()
-        label.text = "Włącz „Pełny dostęp” dla VoiceBar, aby dyktować: Ustawienia › Ogólne › Klawiatura › Klawiatury › VoiceBar."
-        label.font = .preferredFont(forTextStyle: .footnote)
-        label.adjustsFontForContentSizeCategory = true
-        label.textColor = .secondaryLabel
-
-        var openConfiguration = UIButton.Configuration.filled()
-        openConfiguration.title = "Otwórz VoiceBar"
-        openConfiguration.cornerStyle = .medium
-        let openButton = UIButton(configuration: openConfiguration)
-        openButton.addAction(UIAction { [weak self] _ in self?.onOpenApp?() }, for: .touchUpInside)
-
-        let nextButton = KeyboardBarView.keyButton(symbol: "keyboard", title: "Klawiatura", label: "Klawiatura")
-        nextButton.addAction(UIAction { [weak self] _ in self?.onNextKeyboard?() }, for: .touchUpInside)
-
-        label.numberOfLines = 2
-        let buttons = UIStackView(arrangedSubviews: [globeButton, nextButton, openButton])
-        buttons.axis = .horizontal
-        buttons.spacing = 8
-        let row = UIStackView(arrangedSubviews: [label, buttons])
-        row.axis = .vertical
-        row.alignment = .leading
-        row.spacing = 6
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        globeButton.isHidden = true
+        build()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    func apply(_ layout: KeyboardLayout) {
+        globeButton.isHidden = !layout.basicKeys.contains(.nextKeyboard)
+        banner.isHidden = !layout.showsFullAccessBanner
+    }
+
+    func applyReturnKeyType(_ type: UIReturnKeyType?) {
+        returnButton.configuration?.image = UIImage(systemName: KeyboardBarView.returnSymbol(for: type))
+    }
+
+    private func build() {
+        let label = UILabel()
+        label.text = "Dyktowanie wymaga „Pełnego dostępu”: Ustawienia › Ogólne › Klawiatura › Klawiatury › VoiceBar."
+        label.font = .preferredFont(forTextStyle: .caption2)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .secondaryLabel
+        label.numberOfLines = 2
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        var openConfiguration = UIButton.Configuration.tinted()
+        openConfiguration.title = "Otwórz VoiceBar"
+        openConfiguration.cornerStyle = .capsule
+        openConfiguration.buttonSize = .mini
+        let openButton = UIButton(configuration: openConfiguration)
+        openButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        openButton.addAction(UIAction { [weak self] _ in self?.onOpenApp?() }, for: .touchUpInside)
+
+        banner.addArrangedSubview(label)
+        banner.addArrangedSubview(openButton)
+        banner.axis = .horizontal
+        banner.alignment = .center
+        banner.spacing = 8
+
+        spaceButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        backspaceButton.accessibilityLabel = "Usuń"
+        let keys = UIStackView(arrangedSubviews: [globeButton, spaceButton, backspaceButton, returnButton])
+        keys.axis = .horizontal
+        keys.spacing = 6
+
+        let column = UIStackView(arrangedSubviews: [banner, keys])
+        column.axis = .vertical
+        column.spacing = 6
+        column.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(column)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+            column.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+
+        globeButton.isHidden = true
+        spaceButton.addAction(UIAction { [weak self] _ in self?.onKey?(.space) }, for: .touchUpInside)
+        returnButton.addAction(UIAction { [weak self] _ in self?.onKey?(.returnKey) }, for: .touchUpInside)
+        backspaceButton.onRepeat = { [weak self] in self?.onKey?(.backspace) }
     }
 }
