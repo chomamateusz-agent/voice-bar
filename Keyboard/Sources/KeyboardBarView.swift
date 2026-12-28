@@ -291,7 +291,7 @@ final class BasicInputBarView: UIView {
 
     private func build() {
         let label = UILabel()
-        label.text = "Dyktowanie wymaga „Pełnego dostępu”: Ustawienia › Ogólne › Klawiatura › Klawiatury › VoiceBar."
+        label.text = "Włącz „Pełny dostęp” do dyktowania."
         label.font = .preferredFont(forTextStyle: .caption2)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
@@ -303,6 +303,7 @@ final class BasicInputBarView: UIView {
         openConfiguration.cornerStyle = .capsule
         openConfiguration.buttonSize = .mini
         let openButton = UIButton(configuration: openConfiguration)
+        openButton.setContentHuggingPriority(.required, for: .horizontal)
         openButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         openButton.addAction(UIAction { [weak self] _ in self?.onOpenApp?() }, for: .touchUpInside)
 

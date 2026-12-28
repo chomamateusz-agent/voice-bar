@@ -50,10 +50,10 @@ signing and TestFlight upload run only on `mac-pro-m1` (see `docs/release.md`).
   elapsed timer and a live audio level meter.
 - Helper actions: Backspace (with key repeat), Enter (`\n`), Undo last insertion (deletes exactly
   the characters the last insertion added, if the cursor context still ends with them).
-- A clear "Klawiatura" button calling `advanceToNextInputMode()`; the globe key is shown only when
+- The dictation bar has a clear "Klawiatura" button calling `advanceToNextInputMode()`; the globe key is shown only when
   `needsInputModeSwitchKey` is true.
-- Without Full Access (`hasFullAccess == false`) the bar shows a short Polish hint and a button
-  to open the host app instead of the mic.
+- Without Full Access (`hasFullAccess == false`) a basic bar provides space, repeating backspace, return and
+  the globe when needed, with a short Polish Full Access hint and a button to open the host app.
 - Keyboards cannot record audio. The keyboard never touches the microphone or the network.
 
 ## 4. Recording without leaving the current app (VoiceInk model)
