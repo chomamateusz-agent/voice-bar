@@ -138,7 +138,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func handle(_ event: KeyboardDictationEvent) {
         if let ipc { machine.origin = ipc.origin() }
-        machine.documentID = textDocumentProxy.documentIdentifier
+        machine.documentID = (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
