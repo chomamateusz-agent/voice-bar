@@ -172,7 +172,8 @@ struct DictationPipelineTests {
             }
             task.cancel()
             open.finish()
-            #expect(try await task.value == .failure(.cancelled))
+            let outcome = try await task.value
+            #expect(outcome == .failure(.cancelled))
             #expect(server.requests.isEmpty)
         }
         #expect(try takes.inFlight.latest() == nil)
