@@ -31,23 +31,24 @@ public enum TextInsertion {
 
 public struct InsertionUndo: Equatable, Sendable {
     public private(set) var lastInserted: String?
+    private var documentID: UUID?
 
-    public init(lastInserted: String? = nil) {
-        self.lastInserted = lastInserted
-    }
+    public init() {}
 
     public var canUndo: Bool { lastInserted != nil }
 
-    public mutating func record(_ inserted: String) {
-        lastInserted = inserted.isEmpty ? nil : inserted
+    public mutating func record(_ inserted: String, in documentID: UUID?) {
+        lastInserted = inserted.isEmpty || documentID == nil ? nil : inserted
+        self.documentID = documentID
     }
 
     public mutating func clear() {
         lastInserted = nil
     }
 
-    public mutating func undo(contextBefore: String?) -> Int? {
+    public mutating func undo(contextBefore: String?, in documentID: UUID?) -> Int? {
         defer { lastInserted = nil }
+        guard let documentID, documentID == self.documentID else { return nil }
         guard let inserted = lastInserted, let context = contextBefore else { return nil }
         let contextStillEndsWithInsertion = context.hasSuffix(inserted)
             || (!context.isEmpty && inserted.hasSuffix(context))

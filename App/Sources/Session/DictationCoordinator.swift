@@ -342,7 +342,10 @@ final class DictationCoordinator {
                     duration: payload.duration
                 )
                 await Self.offMainActor { try? failedTakes?.save(audio: payload.data, metadata: metadata) }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    await Self.offMainActor { try? failedTakes?.clear(requestID: requestID) }
+                    return
+                }
             }
             self?.finish(outcome, requestID: requestID, provider: provider, model: model, language: settings.language)
         }

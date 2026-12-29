@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ticker: Timer?
     private var settings = AppSettings()
     private var undo = InsertionUndo()
+    private var needsResync = false
     private var machine = KeyboardDictationMachine(
         lastInsertedRequestID: UserDefaults.standard.string(forKey: KeyboardViewController.lastInsertedKey).flatMap(UUID.init)
     )
@@ -144,14 +145,24 @@ final class KeyboardViewController: UIInputViewController {
     private func tick() {
         let now = Date.now
         handle(.tick(at: now, hostAlive: ipc?.isHostAlive(at: now) ?? false))
+        guard needsResync else { return }
+        needsResync = false
+        received(.state)
     }
 
     private func handle(_ event: KeyboardDictationEvent) {
         if let ipc { machine.origin = ipc.origin() }
-        machine.documentID = (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
+        let awaitedDocumentID = machine.awaitsDocumentID
+        let previousDocumentID = machine.documentID
+        machine.documentID = currentDocumentID
+        if awaitedDocumentID, let documentID = machine.documentID, documentID != previousDocumentID { needsResync = true }
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
+    }
+
+    private var currentDocumentID: UUID? {
+        (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
     }
 
     private func perform(_ effect: KeyboardDictationEffect) {
@@ -179,12 +190,13 @@ final class KeyboardViewController: UIInputViewController {
     private func insert(_ transcript: String) {
         var text = TextInsertion.prepare(transcript, after: textDocumentProxy.documentContextBeforeInput, autoSpace: settings.autoSpace)
         if settings.enterAfterInsertion { text += "\n" }
+        let documentID = currentDocumentID
         textDocumentProxy.insertText(text)
-        undo.record(text)
+        undo.record(text, in: documentID)
     }
 
     private func undoLastInsertion() {
-        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput) else { return }
+        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput, in: currentDocumentID) else { return }
         for _ in 0..<count { textDocumentProxy.deleteBackward() }
         haptic(.light)
     }

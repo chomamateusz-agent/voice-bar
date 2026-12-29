@@ -124,6 +124,98 @@ import Testing
         #expect(machine.state == .error(message: KeyboardDictationMessages.hostStopped))
     }
 
+    @Test func resultArrivingAfterTheHostWentSilentIsNeverInsertedLater() {
+        var machine = connected()
+        _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(4)))
+        #expect(machine.handle(.tick(at: at(5), hostAlive: false)) == [.recordOrigin(.abandoned(id))])
+        #expect(machine.state == .error(message: KeyboardDictationMessages.hostStopped))
+        let result = DictationResult.success(id, text: "stare", at: at(6))
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        _ = machine.handle(.errorDismissed)
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    @Test func silentHostDuringRecordingStopsAndNeverInsertsTheAutomaticResult() {
+        var machine = connected()
+        #expect(machine.handle(.tick(at: at(5), hostAlive: false)) == [
+            .recordOrigin(.abandoned(id)),
+            .send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: at(5))),
+        ])
+        _ = machine.handle(.errorDismissed)
+        _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(6)))
+        _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(600)))
+        #expect(machine.state == .idle)
+        #expect(machine.handle(.resultArrived(.success(id, text: "stare", at: at(601)))).isEmpty)
+    }
+
+    @Test func everyErrorEndsOwnershipOfTheRequest() {
+        var unreachable = fresh()
+        _ = unreachable.handle(.micTapped(newRequestID: id, at: t0))
+        #expect(unreachable.handle(.tick(at: at(15), hostAlive: false)).contains(
+            .send(KeyboardCommand(requestID: id, kind: .cancel, issuedAt: at(15)))
+        ))
+        var ended = connected()
+        _ = ended.handle(.snapshotChanged(snapshot(.inactive, nil), hostAlive: true, at: at(5)))
+        var failed = connected()
+        _ = failed.handle(.snapshotChanged(snapshot(.error, id, error: "Błąd"), hostAlive: true, at: at(5)))
+
+        var failedResult = connected()
+        #expect(failedResult.handle(.resultArrived(.failure(id, message: "Błąd", at: at(5)))) == [
+            .recordOrigin(.abandoned(id)), .discardResult(requestID: id),
+        ])
+
+        for var machine in [unreachable, ended, failed, failedResult] {
+            #expect(machine.origin == .abandoned(id))
+            _ = machine.handle(.errorDismissed)
+            #expect(machine.state == .idle)
+            #expect(machine.handle(.resultArrived(.success(id, text: "stare", at: at(20)))).isEmpty)
+            _ = machine.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(21)))
+            #expect(machine.state == .idle)
+        }
+    }
+
+    func returnedFromHostWithoutDocument() -> KeyboardDictationMachine {
+        var machine = fresh()
+        _ = machine.handle(.micTapped(newRequestID: id, at: t0))
+        _ = machine.handle(.tick(at: at(2.1), hostAlive: false))
+        _ = machine.handle(.disappeared(at: at(2.2)))
+        machine.documentID = nil
+        return machine
+    }
+
+    @Test func resultForASurvivingKeyboardWaitsForItsDocument() {
+        var machine = returnedFromHostWithoutDocument()
+        let result = DictationResult.success(id, text: "Tekst", at: at(30))
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        #expect(machine.awaitsDocumentID)
+        #expect(machine.handle(.tick(at: at(40), hostAlive: true)).isEmpty)
+
+        machine.documentID = document
+        #expect(machine.handle(.tick(at: at(40.25), hostAlive: true)).isEmpty)
+        #expect(machine.handle(.resultArrived(result)) == [.insert(text: "Tekst", requestID: id), .discardResult(requestID: id)])
+        #expect(machine.state == .idle)
+    }
+
+    @Test func resultPointsToHistoryWhenTheDocumentStaysUnknown() {
+        var machine = returnedFromHostWithoutDocument()
+        _ = machine.handle(.resultArrived(.success(id, text: "Tekst", at: at(30))))
+        _ = machine.handle(.tick(at: at(40), hostAlive: true))
+        #expect(machine.handle(.tick(at: at(42), hostAlive: true)) == [.recordOrigin(.abandoned(id)), .discardResult(requestID: id)])
+        #expect(machine.state == .error(message: KeyboardDictationMessages.notInserted))
+        #expect(!machine.awaitsDocumentID)
+    }
+
+    @Test func waitingResultIsRefusedInAForeignDocument() {
+        var machine = returnedFromHostWithoutDocument()
+        let result = DictationResult.success(id, text: "prywatne", at: at(30))
+        _ = machine.handle(.resultArrived(result))
+        machine.documentID = otherDocument
+        _ = machine.handle(.tick(at: at(40), hostAlive: true))
+        #expect(machine.handle(.resultArrived(result)) == [.recordOrigin(.abandoned(id)), .discardResult(requestID: id)])
+        #expect(machine.state == .error(message: KeyboardDictationMessages.notInserted))
+    }
+
     @Test func sessionEndingMidRecordingShowsError() {
         var machine = connected()
         _ = machine.handle(.snapshotChanged(snapshot(.inactive, nil), hostAlive: true, at: at(5)))
@@ -225,13 +317,74 @@ import Testing
         #expect(unknownCurrentDocument.state == .idle)
     }
 
+    func recreatedWithoutDocument() -> KeyboardDictationMachine {
+        KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: document))
+    }
+
+    @Test(arguments: [SessionPhase.recording, .transcribing])
+    func liveRequestIsAdoptedOnceTheDocumentBecomesKnown(phase: SessionPhase) {
+        var machine = recreatedWithoutDocument()
+        _ = machine.handle(.snapshotChanged(snapshot(phase, id), hostAlive: true, at: at(1)))
+        #expect(machine.state == .idle)
+        #expect(machine.awaitsDocumentID)
+
+        machine.documentID = document
+        #expect(!machine.awaitsDocumentID)
+        _ = machine.handle(.snapshotChanged(snapshot(phase, id), hostAlive: true, at: at(1.25)))
+        #expect(machine.state.requestID == id)
+    }
+
+    @Test func resultFinishedBeforeTheKeyboardReturnedIsInsertedOnce() {
+        var machine = recreatedWithoutDocument()
+        let result = DictationResult.success(id, text: "Tekst", at: at(2))
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        #expect(machine.awaitsDocumentID)
+
+        machine.documentID = document
+        #expect(machine.handle(.resultArrived(result)) == [.insert(text: "Tekst", requestID: id), .discardResult(requestID: id)])
+        #expect(machine.state == .idle)
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        machine.documentID = nil
+        #expect(!machine.awaitsDocumentID)
+    }
+
+    @Test func pendingResultIsLeftUntouchedInAForeignDocument() {
+        var machine = recreatedWithoutDocument()
+        machine.documentID = otherDocument
+        #expect(machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2)))).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    @Test func pendingResultIsAwaitedUntilItsOwnDocumentReturns() {
+        for result in [DictationResult.success(id, text: "Tekst", at: at(2)), .failure(id, message: "Błąd", at: at(2))] {
+            var machine = recreatedWithoutDocument()
+            machine.documentID = otherDocument
+            #expect(machine.handle(.resultArrived(result)).isEmpty)
+            #expect(machine.awaitsDocumentID)
+
+            machine.documentID = document
+            #expect(!machine.awaitsDocumentID)
+            #expect(machine.handle(.resultArrived(result)).last == .discardResult(requestID: id))
+            #expect(machine.state == (result.errorMessage.map { KeyboardDictationState.error(message: $0) } ?? .idle))
+        }
+    }
+
+    @Test func abandonedOrUnownedRequestsNeverWaitForADocument() {
+        for origin in [.abandoned(id), DictationOrigin(requestID: id, documentID: nil), nil] as [DictationOrigin?] {
+            var machine = KeyboardDictationMachine(origin: origin)
+            #expect(!machine.awaitsDocumentID)
+            machine.documentID = document
+            #expect(machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2)))).isEmpty)
+        }
+    }
+
     @Test func resultForDocumentLeftMidTakeIsDiscardedNotInserted() {
         var machine = connected()
         _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
         machine.documentID = otherDocument
         let effects = machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2))))
         #expect(effects == [.recordOrigin(.abandoned(id)), .discardResult(requestID: id)])
-        #expect(machine.state == .idle)
+        #expect(machine.state == .error(message: KeyboardDictationMessages.notInserted))
     }
 
     @Test func abandoningDoesNotOverwriteNewerOriginFromAnotherInstance() {
@@ -246,6 +399,27 @@ import Testing
     @Test func failureResultIsDiscardedAfterShowingError() {
         var machine = connected()
         _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
-        #expect(machine.handle(.resultArrived(.failure(id, message: "Błąd", at: at(2)))) == [.discardResult(requestID: id)])
+        #expect(machine.handle(.resultArrived(.failure(id, message: "Błąd", at: at(2)))) == [
+            .recordOrigin(.abandoned(id)), .discardResult(requestID: id),
+        ])
+    }
+
+    @Test func waitingResultNeverInterruptsTheNextRequest() {
+        let next = UUID()
+        var failed = returnedFromHostWithoutDocument()
+        _ = failed.handle(.resultArrived(.success(id, text: "Tekst", at: at(30))))
+        _ = failed.handle(.resultArrived(.failure(id, message: "Błąd", at: at(31))))
+        var released = returnedFromHostWithoutDocument()
+        _ = released.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(29)))
+        _ = released.handle(.resultArrived(.success(id, text: "Tekst", at: at(30))))
+        _ = released.handle(.snapshotChanged(snapshot(.ready, id), hostAlive: true, at: at(31)))
+        #expect(released.state == .idle)
+
+        for var machine in [failed, released] {
+            _ = machine.handle(.micTapped(newRequestID: next, at: at(40)))
+            #expect(machine.handle(.tick(at: at(40.5), hostAlive: true)).isEmpty)
+            #expect(machine.handle(.tick(at: at(43), hostAlive: true)).isEmpty)
+            #expect(machine.state == .connecting(requestID: next, since: at(40), openedHostApp: false))
+        }
     }
 }
