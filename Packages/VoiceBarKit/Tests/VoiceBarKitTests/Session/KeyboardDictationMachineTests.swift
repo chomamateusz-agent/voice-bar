@@ -160,7 +160,12 @@ import Testing
         var failed = connected()
         _ = failed.handle(.snapshotChanged(snapshot(.error, id, error: "Błąd"), hostAlive: true, at: at(5)))
 
-        for var machine in [unreachable, ended, failed] {
+        var failedResult = connected()
+        #expect(failedResult.handle(.resultArrived(.failure(id, message: "Błąd", at: at(5)))) == [
+            .recordOrigin(.abandoned(id)), .discardResult(requestID: id),
+        ])
+
+        for var machine in [unreachable, ended, failed, failedResult] {
             #expect(machine.origin == .abandoned(id))
             _ = machine.handle(.errorDismissed)
             #expect(machine.state == .idle)
@@ -380,6 +385,27 @@ import Testing
     @Test func failureResultIsDiscardedAfterShowingError() {
         var machine = connected()
         _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
-        #expect(machine.handle(.resultArrived(.failure(id, message: "Błąd", at: at(2)))) == [.discardResult(requestID: id)])
+        #expect(machine.handle(.resultArrived(.failure(id, message: "Błąd", at: at(2)))) == [
+            .recordOrigin(.abandoned(id)), .discardResult(requestID: id),
+        ])
+    }
+
+    @Test func waitingResultNeverInterruptsTheNextRequest() {
+        let next = UUID()
+        var failed = returnedFromHostWithoutDocument()
+        _ = failed.handle(.resultArrived(.success(id, text: "Tekst", at: at(30))))
+        _ = failed.handle(.resultArrived(.failure(id, message: "Błąd", at: at(31))))
+        var released = returnedFromHostWithoutDocument()
+        _ = released.handle(.snapshotChanged(snapshot(.transcribing, id), hostAlive: true, at: at(29)))
+        _ = released.handle(.resultArrived(.success(id, text: "Tekst", at: at(30))))
+        _ = released.handle(.snapshotChanged(snapshot(.ready, id), hostAlive: true, at: at(31)))
+        #expect(released.state == .idle)
+
+        for var machine in [failed, released] {
+            _ = machine.handle(.micTapped(newRequestID: next, at: at(40)))
+            #expect(machine.handle(.tick(at: at(40.5), hostAlive: true)).isEmpty)
+            #expect(machine.handle(.tick(at: at(43), hostAlive: true)).isEmpty)
+            #expect(machine.state == .connecting(requestID: next, since: at(40), openedHostApp: false))
+        }
     }
 }

@@ -129,6 +129,8 @@ public struct KeyboardDictationMachine: Sendable {
     private mutating func micTapped(newID: UUID, at now: Date) -> [KeyboardDictationEffect] {
         switch state {
         case .idle, .error:
+            deferredResultID = nil
+            deferredSince = nil
             state = .connecting(requestID: newID, since: now, openedHostApp: false)
             let started = DictationOrigin(requestID: newID, documentID: documentID)
             origin = started
@@ -219,8 +221,7 @@ public struct KeyboardDictationMachine: Sendable {
         guard id == state.requestID || (state == .idle && canAdopt(id)), id != lastInsertedRequestID else { return [] }
         let consumed = KeyboardDictationEffect.discardResult(requestID: id)
         if let message = result.errorMessage {
-            state = .error(message: message)
-            return [consumed]
+            return fail(id, message: message) + [consumed]
         }
         if documentID == nil, let origin, origin.requestID == id, !origin.isAbandoned, origin.documentID != nil {
             deferredResultID = id
