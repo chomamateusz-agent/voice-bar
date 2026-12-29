@@ -24,6 +24,7 @@ public enum SessionEffect: Equatable, Sendable {
     case startCapture(requestID: UUID)
     case stopCaptureAndTranscribe(requestID: UUID)
     case discardCapture
+    case preserveCapture(requestID: UUID)
     case cancelTranscription(requestID: UUID)
     case publishResult(DictationResult)
     case scheduleIdleTimer(deadline: Date)
@@ -70,7 +71,7 @@ public struct SessionMachine: Sendable {
         case .recordingFailed(let message, let now):
             switch state {
             case .recording(let id, _):
-                return [.discardCapture] + fail(id, message: message, at: now)
+                return [.preserveCapture(requestID: id)] + fail(id, message: message, at: now)
             case .ready:
                 let deadline = now.addingTimeInterval(idleTimeout)
                 transition(to: .error(requestID: nil, message: message, idleDeadline: deadline), at: now)

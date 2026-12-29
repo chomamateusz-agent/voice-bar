@@ -5,7 +5,15 @@ import os
 public protocol SecretStore: Sendable {
     func apiKey(for provider: ProviderID) throws -> String?
     func setAPIKey(_ key: String?, for provider: ProviderID) throws
-    func hasAPIKey(for provider: ProviderID) -> Bool
+    func hasAPIKey(for provider: ProviderID) throws -> Bool
+}
+
+public extension SecretStore {
+    func apiKey(for provider: ProviderID, consentedIn settings: AppSettings) throws -> String {
+        guard settings.allowsSharing(with: provider) else { throw TranscriptionError.sharingNotAllowed(provider) }
+        guard let key = try apiKey(for: provider), !key.isEmpty else { throw TranscriptionError.missingAPIKey(provider) }
+        return key
+    }
 }
 
 public struct SecretStoreError: Error, Equatable, Sendable {
@@ -60,9 +68,9 @@ public struct KeychainSecretStore: SecretStore {
         guard status == errSecSuccess else { throw SecretStoreError(status: status) }
     }
 
-    public func hasAPIKey(for provider: ProviderID) -> Bool {
-        guard let key = try? apiKey(for: provider) else { return false }
-        return !key.isEmpty
+    public func hasAPIKey(for provider: ProviderID) throws -> Bool {
+        let query = KeychainQueries.presence(provider: provider, service: service, accessGroup: accessGroup)
+        return try KeychainQueries.isPresent(status: SecItemCopyMatching(query as CFDictionary, nil))
     }
 }
 
@@ -85,10 +93,24 @@ enum KeychainQueries {
         return query
     }
 
+    static func presence(provider: ProviderID, service: String, accessGroup: String?) -> [String: Any] {
+        var query = delete(provider: provider, service: service, accessGroup: accessGroup)
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return query
+    }
+
+    static func isPresent(status: OSStatus) throws -> Bool {
+        switch status {
+        case errSecSuccess: return true
+        case errSecItemNotFound: return false
+        default: throw SecretStoreError(status: status)
+        }
+    }
+
     static func update(key: String) -> [String: Any] {
         [
             kSecValueData as String: Data(key.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
     }
 

@@ -50,10 +50,10 @@ signing and TestFlight upload run only on `mac-pro-m1` (see `docs/release.md`).
   elapsed timer and a live audio level meter.
 - Helper actions: Backspace (with key repeat), Enter (`\n`), Undo last insertion (deletes exactly
   the characters the last insertion added, if the cursor context still ends with them).
-- A clear "Klawiatura" button calling `advanceToNextInputMode()`; the globe key is shown only when
+- The dictation bar has a clear "Klawiatura" button calling `advanceToNextInputMode()`; the globe key is shown only when
   `needsInputModeSwitchKey` is true.
-- Without Full Access (`hasFullAccess == false`) the bar shows a short Polish hint and a button
-  to open the host app instead of the mic.
+- Without Full Access (`hasFullAccess == false`) a basic bar provides space, repeating backspace, return and
+  the globe when needed, with a short Polish Full Access hint and a button to open the host app.
 - Keyboards cannot record audio. The keyboard never touches the microphone or the network.
 
 ## 4. Recording without leaving the current app (VoiceInk model)
@@ -96,11 +96,14 @@ Groq, Gemini) with a Polish clean-up prompt (punctuation, casing, filler words; 
 meaning) and falls back to the raw transcript on error or timeout.
 
 Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers); never persisted beyond the
-request except for the last failed take kept for retry, deleted on success or after 24 h.
+request except for the last failed or interrupted take (call, Siri, lost audio input) kept for retry.
+It is deleted when its own retry succeeds, when the user removes it in History, when a newer failed
+take replaces it, or once it is 24 h old: expired audio is never offered for retry and is erased at the
+next launch, return to the foreground or session end.
 
 ## 6. Secrets
 
-API keys live only in the shared Keychain access group (`kSecAttrAccessibleAfterFirstUnlock`),
+API keys live only in the shared Keychain access group (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`),
 never in UserDefaults, the App Group files, logs, crash reports or analytics. The keyboard does not
 need the keys. Logging uses `os.Logger` with `privacy: .private` for any user text.
 
@@ -108,6 +111,8 @@ need the keys. Logging uses `os.Logger` with `privacy: .private` for any user te
 
 - Provider and model; language (default Polski `pl`, plus Auto-detect).
 - API key per provider, masked input, "Testuj połączenie" with a clear result.
+- Consent per provider, off by default: recordings and text are sent to a provider only after the
+  user allows it; revocable at any time (App Review 5.1.2(i)).
 - AI Enhancement on/off, provider/model.
 - Keyboard bar: height, haptics, auto space, Enter behaviour.
 - Background session idle timeout (1 / 5 / 15 / 30 min).

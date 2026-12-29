@@ -45,6 +45,37 @@ final class RecordingPoster: IPCPosting {
         #expect(poster.notifications == [.state, .level, .result])
     }
 
+    @Test func consumedResultIsDeletedOnlyForItsOwnRequest() throws {
+        let store = try AppGroupStore(directory: directory)
+        let keyboard = KeyboardIPCClient(store: store, poster: RecordingPoster())
+        let host = HostIPCServer(store: store, poster: RecordingPoster())
+        let id = UUID()
+        try host.publish(DictationResult.success(id, text: "Tekst", at: t0))
+
+        keyboard.discardResult(for: UUID())
+        #expect(keyboard.result()?.requestID == id)
+        keyboard.discardResult(for: id)
+        #expect(keyboard.result() == nil)
+        #expect(!FileManager.default.fileExists(atPath: store.url(for: .result).path()))
+    }
+
+    @Test func originIsSharedAcrossKeyboardInstances() throws {
+        let store = try AppGroupStore(directory: directory)
+        let first = KeyboardIPCClient(store: store, poster: RecordingPoster())
+        let second = KeyboardIPCClient(store: store, poster: RecordingPoster())
+        let id = UUID()
+        let document = UUID()
+        #expect(second.origin() == nil)
+
+        try first.record(DictationOrigin(requestID: id, documentID: document))
+        #expect(second.origin()?.permits(id, in: document) == true)
+        #expect(second.origin()?.permits(id, in: UUID()) == false)
+
+        try first.record(.abandoned(id))
+        #expect(second.origin() == .abandoned(id))
+        #expect(second.origin()?.permits(id, in: document) == false)
+    }
+
     @Test func inactiveSessionIsNeverAlive() throws {
         let store = try AppGroupStore(directory: directory)
         let host = HostIPCServer(store: store, poster: RecordingPoster())

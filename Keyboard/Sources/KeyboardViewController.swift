@@ -5,14 +5,14 @@ final class KeyboardViewController: UIInputViewController {
     private static let lastInsertedKey = "lastInsertedRequestID"
 
     private let bar = KeyboardBarView()
-    private let fullAccessHint = FullAccessHintView()
+    private let basicBar = BasicInputBarView()
     private var heightConstraint: NSLayoutConstraint?
     private var ipc: KeyboardIPCClient?
     private var observation: DarwinNotifier.Observation?
     private var ticker: Timer?
     private var settings = AppSettings()
     private var undo = InsertionUndo()
-    private var requestDocument: (requestID: UUID, document: UUID)?
+    private var needsResync = false
     private var machine = KeyboardDictationMachine(
         lastInsertedRequestID: UserDefaults.standard.string(forKey: KeyboardViewController.lastInsertedKey).flatMap(UUID.init)
     )
@@ -20,7 +20,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        for subview in [bar, fullAccessHint] {
+        for subview in [bar, basicBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
             NSLayoutConstraint.activate([
@@ -51,12 +51,17 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         bar.showsGlobeKey = needsInputModeSwitchKey
-        fullAccessHint.showsGlobeKey = needsInputModeSwitchKey
+        basicBar.apply(layout)
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         bar.applyReturnKeyType(textDocumentProxy.returnKeyType)
+        basicBar.applyReturnKeyType(textDocumentProxy.returnKeyType)
+    }
+
+    private var layout: KeyboardLayout {
+        KeyboardLayout(hasFullAccess: hasFullAccess, needsInputModeSwitchKey: needsInputModeSwitchKey)
     }
 
     private func connect() {
@@ -68,9 +73,11 @@ final class KeyboardViewController: UIInputViewController {
             ipc = nil
         }
         heightConstraint?.constant = CGFloat(settings.keyboardHeight.pointHeight)
-        bar.isHidden = !hasFullAccess
-        fullAccessHint.isHidden = hasFullAccess
+        bar.isHidden = !layout.allowsDictation
+        basicBar.isHidden = layout.allowsDictation
+        basicBar.apply(layout)
         bar.applyReturnKeyType(textDocumentProxy.returnKeyType)
+        basicBar.applyReturnKeyType(textDocumentProxy.returnKeyType)
 
         guard let ipc else { return render() }
         try? ipc.reportStatus(KeyboardStatus(hasFullAccess: true, lastSeen: .now))
@@ -94,23 +101,26 @@ final class KeyboardViewController: UIInputViewController {
         bar.onMic = { [weak self] in self?.handle(.micTapped(newRequestID: UUID(), at: .now)) }
         bar.onCancel = { [weak self] in self?.handle(.cancelTapped(at: .now)) }
         bar.onStatusTapped = { [weak self] in self?.handle(.errorDismissed) }
-        bar.onBackspace = { [weak self] in
-            self?.textDocumentProxy.deleteBackward()
-            self?.undo.clear()
-        }
-        bar.onReturn = { [weak self] in
-            self?.textDocumentProxy.insertText("\n")
-            self?.undo.clear()
-        }
+        bar.onBackspace = { [weak self] in self?.press(.backspace) }
+        bar.onReturn = { [weak self] in self?.press(.returnKey) }
         bar.onUndo = { [weak self] in self?.undoLastInsertion() }
-        for globe in [bar.globeButton, fullAccessHint.globeButton] {
+        for globe in [bar.globeButton, basicBar.globeButton] {
             globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         }
         bar.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
-        fullAccessHint.onNextKeyboard = { [weak self] in self?.advanceToNextInputMode() }
-        fullAccessHint.onOpenApp = { [weak self] in
+        basicBar.onKey = { [weak self] key in self?.press(key) }
+        basicBar.onOpenApp = { [weak self] in
             self?.openHostApp(URL(string: "\(AppIdentity.urlScheme)://settings")!)
         }
+    }
+
+    private func press(_ key: KeyboardKey) {
+        switch key.textAction {
+        case .insert(let text)?: textDocumentProxy.insertText(text)
+        case .deleteBackward?: textDocumentProxy.deleteBackward()
+        case nil: return
+        }
+        undo.clear()
     }
 
     private func received(_ notification: IPCNotification) {
@@ -135,22 +145,31 @@ final class KeyboardViewController: UIInputViewController {
     private func tick() {
         let now = Date.now
         handle(.tick(at: now, hostAlive: ipc?.isHostAlive(at: now) ?? false))
+        guard needsResync else { return }
+        needsResync = false
+        received(.state)
     }
 
     private func handle(_ event: KeyboardDictationEvent) {
+        if let ipc { machine.origin = ipc.origin() }
+        let awaitedDocumentID = machine.awaitsDocumentID
+        let previousDocumentID = machine.documentID
+        machine.documentID = currentDocumentID
+        if awaitedDocumentID, let documentID = machine.documentID, documentID != previousDocumentID { needsResync = true }
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
+    }
+
+    private var currentDocumentID: UUID? {
+        (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
     }
 
     private func perform(_ effect: KeyboardDictationEffect) {
         switch effect {
         case .send(let command):
             try? ipc?.send(command)
-            if command.kind == .start {
-                requestDocument = (command.requestID, textDocumentProxy.documentIdentifier)
-                haptic(.medium)
-            }
+            if command.kind == .start { haptic(.medium) }
         case .openHostApp(let requestID):
             var components = URLComponents()
             components.scheme = AppIdentity.urlScheme
@@ -159,27 +178,25 @@ final class KeyboardViewController: UIInputViewController {
             if let url = components.url { openHostApp(url) }
         case .insert(let text, let requestID):
             UserDefaults.standard.set(requestID.uuidString, forKey: Self.lastInsertedKey)
-            guard isSameDocument(for: requestID) else { return }
             insert(text)
             haptic(.light)
+        case .recordOrigin(let origin):
+            try? ipc?.record(origin)
+        case .discardResult(let requestID):
+            ipc?.discardResult(for: requestID)
         }
     }
 
     private func insert(_ transcript: String) {
         var text = TextInsertion.prepare(transcript, after: textDocumentProxy.documentContextBeforeInput, autoSpace: settings.autoSpace)
         if settings.enterAfterInsertion { text += "\n" }
+        let documentID = currentDocumentID
         textDocumentProxy.insertText(text)
-        undo.record(text)
-    }
-
-    private func isSameDocument(for requestID: UUID) -> Bool {
-        guard let owner = requestDocument, owner.requestID == requestID else { return true }
-        requestDocument = nil
-        return owner.document == textDocumentProxy.documentIdentifier
+        undo.record(text, in: documentID)
     }
 
     private func undoLastInsertion() {
-        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput) else { return }
+        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput, in: currentDocumentID) else { return }
         for _ in 0..<count { textDocumentProxy.deleteBackward() }
         haptic(.light)
     }

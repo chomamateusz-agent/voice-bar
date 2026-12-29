@@ -140,12 +140,23 @@ import Testing
         #expect(machine.handle(command(.start, next)) == [.startCapture(requestID: next)])
     }
 
-    @Test func recordingFailureDiscardsCaptureAndPublishes() {
+    @Test func recordingFailurePreservesCaptureAndPublishes() {
         var machine = activeMachine()
         _ = machine.handle(command(.start))
         let effects = machine.handle(.recordingFailed(message: "Mikrofon", at: t0))
-        #expect(effects.prefix(2) == [.discardCapture, .publishResult(.failure(id, message: "Mikrofon", at: t0))])
+        #expect(effects.prefix(2) == [.preserveCapture(requestID: id), .publishResult(.failure(id, message: "Mikrofon", at: t0))])
         #expect(machine.snapshot.phase == .error)
+    }
+
+    @Test func recordingFailureOutsideARecordingNeverPreservesAudio() {
+        var ready = activeMachine()
+        #expect(ready.handle(.recordingFailed(message: "Mikrofon", at: t0)) == [.scheduleIdleTimer(deadline: t0.addingTimeInterval(300))])
+
+        var transcribing = activeMachine()
+        _ = transcribing.handle(command(.start))
+        _ = transcribing.handle(command(.stop))
+        #expect(transcribing.handle(.recordingFailed(message: "Mikrofon", at: t0)).isEmpty)
+        #expect(transcribing.snapshot.phase == .transcribing)
     }
 
     @Test func idleTimerEndsSessionOnlyAfterDeadline() {

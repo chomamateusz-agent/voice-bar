@@ -44,6 +44,13 @@ struct HomeView: View {
                 }
             }
 
+            if !settings.allowsSharing(with: settings.transcriptionProvider) {
+                Section {
+                    Label("Brak zgody na wysyłanie nagrań do \(settings.transcriptionProvider.displayName).", systemImage: "hand.raised")
+                    Button("Przejdź do zgody w Ustawieniach") { router.route = .settings }
+                }
+            }
+
             Section("Test klawiatury") {
                 TextField("Dotknij i wybierz klawiaturę VoiceBar", text: $testText, axis: .vertical)
                     .lineLimit(3...8)
@@ -104,6 +111,6 @@ struct HomeView: View {
     }
 
     private func refreshKeyStatus() {
-        hasAPIKey = coordinator.secrets.hasAPIKey(for: settings.transcriptionProvider)
+        hasAPIKey = (try? coordinator.secrets.hasAPIKey(for: settings.transcriptionProvider)) ?? true
     }
 }

@@ -3,6 +3,8 @@ import Testing
 @testable import VoiceBarKit
 
 @Suite struct TextInsertionTests {
+    let document = UUID()
+
     @Test(arguments: [
         (nil, "Ala ma kota", "Ala ma kota"),
         ("", "Ala", "Ala"),
@@ -26,40 +28,53 @@ import Testing
 
     @Test func undoDeletesExactlyTheLastInsertion() {
         var undo = InsertionUndo()
-        undo.record(" jak się masz 👋")
-        #expect(undo.undo(contextBefore: "Cześć jak się masz 👋") == 15)
+        undo.record(" jak się masz 👋", in: document)
+        #expect(undo.undo(contextBefore: "Cześć jak się masz 👋", in: document) == 15)
         #expect(!undo.canUndo)
     }
 
     @Test func undoRefusesWhenContextChanged() {
         var undo = InsertionUndo()
-        undo.record("tekst")
-        #expect(undo.undo(contextBefore: "tekst i więcej") == nil)
+        undo.record("tekst", in: document)
+        #expect(undo.undo(contextBefore: "tekst i więcej", in: document) == nil)
         #expect(!undo.canUndo)
     }
 
     @Test func undoWithoutInsertionIsNoop() {
         var undo = InsertionUndo()
-        #expect(undo.undo(contextBefore: "cokolwiek") == nil)
+        #expect(undo.undo(contextBefore: "cokolwiek", in: document) == nil)
     }
 
     @Test func undoAcceptsTruncatedContext() {
         var undo = InsertionUndo()
-        undo.record(" Druga część długiego zdania.")
-        #expect(undo.undo(contextBefore: "część długiego zdania.") == 29)
+        undo.record(" Druga część długiego zdania.", in: document)
+        #expect(undo.undo(contextBefore: "część długiego zdania.", in: document) == 29)
     }
 
     @Test func undoAcceptsInsertionEndingWithNewline() {
         var undo = InsertionUndo()
-        undo.record("Cześć\n")
-        #expect(undo.undo(contextBefore: "") == 6)
+        undo.record("Cześć\n", in: document)
+        #expect(undo.undo(contextBefore: "", in: document) == 6)
     }
 
     @Test func undoRejectsUnrelatedContext() {
         var undo = InsertionUndo()
-        undo.record("Cześć")
-        #expect(undo.undo(contextBefore: "inny tekst") == nil)
-        undo.record("Cześć")
-        #expect(undo.undo(contextBefore: "") == nil)
+        undo.record("Cześć", in: document)
+        #expect(undo.undo(contextBefore: "inny tekst", in: document) == nil)
+        undo.record("Cześć", in: document)
+        #expect(undo.undo(contextBefore: "", in: document) == nil)
+    }
+
+    @Test func undoNeverDeletesTextInAnotherOrUnknownDocument() {
+        for current in [UUID(), nil] {
+            var undo = InsertionUndo()
+            undo.record("Cześć.", in: document)
+            #expect(undo.undo(contextBefore: "Cześć.", in: current) == nil)
+            #expect(!undo.canUndo)
+        }
+        var unknownOrigin = InsertionUndo()
+        unknownOrigin.record("Cześć.", in: nil)
+        #expect(!unknownOrigin.canUndo)
+        #expect(unknownOrigin.undo(contextBefore: "Cześć.", in: nil) == nil)
     }
 }
