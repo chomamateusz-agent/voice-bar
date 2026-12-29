@@ -145,7 +145,7 @@ final class DictationCoordinator {
         case .startSession:
             beginAudioSession()
         case .startCapture(let requestID):
-            guard capture?.running == true || beginAudioSession() else { return }
+            guard (capture?.running == true && !isInterrupted) || beginAudioSession() else { return }
             beginTake(for: requestID)
         case .stopCaptureAndTranscribe(let requestID):
             cancelTakeLimit()
@@ -193,7 +193,7 @@ final class DictationCoordinator {
         }
         self.capture = capture
         do {
-            try capture.start()
+            if isInterrupted { try capture.restart() } else { try capture.start() }
             isInterrupted = false
             return true
         } catch {
@@ -213,7 +213,6 @@ final class DictationCoordinator {
     }
 
     private func beginTake(for requestID: UUID) {
-        isInterrupted = false
         capture?.beginTake()
         scheduleTakeLimit(for: requestID)
     }
