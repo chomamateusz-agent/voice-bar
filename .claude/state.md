@@ -2,47 +2,47 @@
 
 Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90f944a9-fbfb-4b44-89c6-c88bb8d3c418`).
 
-## STATUS (2026-12-29, po nocy)
+## STATUS (2026-12-29, 17:20)
 
-Nic nie scalono do `main` (`0916917`) i nic nie wysłano do TestFlight ani App Store.
+Wszystkie sześć PR-ów z kodem jest w `main` (`63471d8`). Scalone 2026-12-29 za zgodą właściciela przekazaną przez koordynatora. Nic nie wysłano do TestFlight ani App Store.
 
-| PR | Baza | Co robi | Testy (`make test`) | Recenzje (Astra / Neon) |
-|---|---|---|---|---|
-| [#7](https://github.com/chomamateusz-agent/voice-bar/pull/7) `bb2a222` | `main` | poprawki P0/P1 przed TestFlight | 142 zielone, na M1 | Astra BLOCK, poprawki w #13 |
-| [#8](https://github.com/chomamateusz-agent/voice-bar/pull/8) `1003341` | `main` | podstawowe klawisze bez pełnego dostępu | 129 zielonych | Neon BLOCK, poprawki w #11 |
-| [#9](https://github.com/chomamateusz-agent/voice-bar/pull/9) `0a88b13` | #7 | zgoda na wysyłanie nagrań i tekstu, osobna dla każdego dostawcy | 148 zielonych | PASS / PASS |
-| [#11](https://github.com/chomamateusz-agent/voice-bar/pull/11) `70b234d` | #8 | układ klawiszy i kasowanie, które nie chciało się zatrzymać | 129 zielonych | PASS / PASS |
-| [#13](https://github.com/chomamateusz-agent/voice-bar/pull/13) `7e98497` | #7 | żaden wynik nie ginie po cichu i nie trafia do złego pola | 155 zielonych | PASS / PASS |
-| [#14](https://github.com/chomamateusz-agent/voice-bar/pull/14) `4ec2d5b` | #7 | przerwane nagranie zostaje w Historii | 148 zielonych | PASS / PASS |
+| PR | Merge | Commit PR-a | Co robi |
+|---|---|---|---|
+| [#7](https://github.com/chomamateusz-agent/voice-bar/pull/7) | `f6419b5` | `bb2a222` | poprawki P0/P1 przed TestFlight |
+| [#9](https://github.com/chomamateusz-agent/voice-bar/pull/9) | `894710b` | `0a88b13` | zgoda na wysyłanie nagrań i tekstu, osobna dla każdego dostawcy |
+| [#8](https://github.com/chomamateusz-agent/voice-bar/pull/8) | `9d42556` | `1003341` | podstawowe klawisze bez pełnego dostępu |
+| [#11](https://github.com/chomamateusz-agent/voice-bar/pull/11) | `200fd1d` | `70b234d` | układ klawiszy i kasowanie, które nie chciało się zatrzymać |
+| [#13](https://github.com/chomamateusz-agent/voice-bar/pull/13) | `ddbbcb8` | `7e98497` | żaden wynik nie ginie po cichu i nie trafia do złego pola |
+| [#14](https://github.com/chomamateusz-agent/voice-bar/pull/14) | `63471d8` | `4ec2d5b` | przerwane nagranie zostaje w Historii |
 
-- Kod wszystkich sześciu PR-ów razem: 172 testy zielone (próbne scalenie na M6, nigdy nie wypchnięte).
-- Symulator: ekran zgody i podstawowa klawiatura na iPhonie SE bez pełnego dostępu działają.
+- `make test` na `63471d8` (M6): kod wyjścia 0, 172 testy w 21 zestawach.
+- Recenzje dwóch rodzin (Astra i Neon): PASS dla #9, #11, #13 i #14. W #7 i #8 recenzje znalazły błędy, które naprawiają #13 i #11. Otwarta wątpliwość z recenzji #8: punkt „Otwórz VoiceBar” poniżej.
+- Symulator (przed scaleniem): ekran zgody i podstawowa klawiatura na iPhonie SE bez pełnego dostępu działają.
 - `make test` pomija `VoiceBarUITests`. Aplikacja i klawiatura nie mają własnych testów jednostkowych; testowany jest pakiet `VoiceBarKit`.
-- CI na GitHubie: brakuje wolnych runnerów `xcode-27`, więc część jobów w #7 i #8 GitHub anulował po 15 minutach czekania (nie przez kod). Aktualny stan widać w PR-ach; anulowane joby trzeba ponowić.
+- CI na GitHubie: część jobów GitHub anulował z braku wolnych runnerów `xcode-27`, więc dowodem są testy na M6.
+- M6: testów nie uruchamiać z dysku FLEET1 (cache Xcode urósł do 37 GB, a test zawisł na pytaniu macOS o dostęp Symulatora do dysku wymiennego). Worktree i DerivedData trzymać na SSD.
+- W toku: poprawki techniczne przed wydaniem i pełna lista kroków wydania, jako Draft PR-y do kontroli drugiej rodziny.
 
 ## CZEKA NA MATEUSZA
 
-### Scalanie
-1. Najpierw #7 i #8, zaraz po nich PR-y, które na nich stoją. Samych #7 i #8 nie wysyłać do TestFlight: recenzje znalazły w nich błędy, które naprawiają dopiero kolejne PR-y.
-
 ### TestFlight (bez tego nie ma podpisanego builda)
-2. App Group `group.pl.coderoad.voicebar` w portalu Apple, przypisana do trzech App ID.
-3. Rekord aplikacji w App Store Connect, SKU `voicebar-001`. Potem agent na M1: profile, `make archive-check`, `make testflight`.
+1. App Group `group.pl.coderoad.voicebar` w portalu Apple, przypisana do trzech App ID.
+2. Rekord aplikacji w App Store Connect, SKU `voicebar-001`. Potem agent na M1: profile, `make archive-check`, `make testflight`.
 
 ### Decyzje przed App Store Review
-4. **Polityka prywatności:** potrzebny adres i treść. W aplikacji nie ma linku do własnej polityki (5.1.1(i)).
-5. **Mikrofon w tle:** silnik audio działa przez całą sesję w tle, a opis uprawnienia mówi „tylko podczas dyktowania”. Zmienić opis albo zatrzymywać silnik między dyktowaniami (2.5.4, 2.5.14).
-6. **Otwieranie aplikacji z klawiatury:** działa przez nieoficjalne obejście (4.4.1, 2.5.1). Ryzyko odrzucenia: zostawić czy zastąpić instrukcją dla użytkownika.
-7. **Brak liter i cyfr na klawiaturze:** możliwy zarzut z 4.4.1. Zostawić czy dodać prosty układ.
-8. **Deklaracja danych:** `NSPrivacyCollectedDataTypes` jest puste, a nagrania trafiają do dostawcy. Ustalić, czy deklarować Audio Data.
-9. **Treść zgody z #9** i deklaracja szyfrowania (`ITSAppUsesNonExemptEncryption: false`, dystrybucja we Francji).
+3. **Polityka prywatności:** potrzebny adres i treść. W aplikacji nie ma linku do własnej polityki (5.1.1(i)).
+4. **Mikrofon w tle:** silnik audio działa przez całą sesję w tle, a opis uprawnienia mówi „tylko podczas dyktowania”. Zmienić opis albo zatrzymywać silnik między dyktowaniami (2.5.4, 2.5.14).
+5. **Otwieranie aplikacji z klawiatury:** działa przez nieoficjalne obejście (4.4.1, 2.5.1). Ryzyko odrzucenia: zostawić czy zastąpić instrukcją dla użytkownika.
+6. **Brak liter i cyfr na klawiaturze:** możliwy zarzut z 4.4.1. Zostawić czy dodać prosty układ.
+7. **Deklaracja danych:** `NSPrivacyCollectedDataTypes` jest puste, a nagrania trafiają do dostawcy. Ustalić, czy deklarować Audio Data.
+8. **Treść zgody z #9** i deklaracja szyfrowania (`ITSAppUsesNonExemptEncryption: false`, dystrybucja we Francji).
 
 ### Sprawdzić na iPhonie
-10. Dyktowanie z prawdziwym kluczem API, wstawienie tekstu i cofnięcie.
-11. Powrót z aplikacji do tego samego pola oraz zmiana pola w trakcie (np. Temat i Treść w Mailu).
-12. Telefon, Siri i zmiana słuchawek w trakcie nagrywania: nagranie ma zostać w Historii i dać się ponowić. Także nowe nagranie, gdy przerwanie jeszcze trwa. M6 nie ma mikrofonu, a tej ścieżki nie obejmuje żaden test.
-13. „Otwórz VoiceBar” bez pełnego dostępu. Recenzja podejrzewa, że przycisk nie zadziała.
-14. VoiceOver i duża czcionka w Ustawieniach oraz na klawiaturze.
+9. Dyktowanie z prawdziwym kluczem API, wstawienie tekstu i cofnięcie.
+10. Powrót z aplikacji do tego samego pola oraz zmiana pola w trakcie (np. Temat i Treść w Mailu).
+11. Telefon, Siri i zmiana słuchawek w trakcie nagrywania: nagranie ma zostać w Historii i dać się ponowić. Także nowe nagranie, gdy przerwanie jeszcze trwa. M6 nie ma mikrofonu, a tej ścieżki nie obejmuje żaden test.
+12. „Otwórz VoiceBar” bez pełnego dostępu. Recenzja podejrzewa, że przycisk nie zadziała.
+13. VoiceOver i duża czcionka w Ustawieniach oraz na klawiaturze.
 
 ### Znane ograniczenia (agent może wziąć bez decyzji)
 - Przycisk „Nagraj”: niewidoczna ikona, prawdopodobnie niebieska na niebieskim (`App/Sources/Views/HomeView.swift:32`), błąd jest też na `main`.
