@@ -116,6 +116,10 @@ final class DictationCoordinator {
         ipc?.keyboardStatus()
     }
 
+    func clearKeyboardStatus() {
+        ipc?.clearKeyboardStatus()
+    }
+
     func handlePendingCommand(expecting requestID: UUID? = nil) {
         guard let command = commandGate.accept(ipc?.pendingCommand(), expecting: requestID, at: .now) else { return }
         if command.kind == .start, !machine.isActive { startSession() }

@@ -95,4 +95,8 @@ public struct HostIPCServer: Sendable {
     public func keyboardStatus() -> KeyboardStatus? {
         store.read(KeyboardStatus.self, from: .keyboardStatus)
     }
+
+    public func clearKeyboardStatus() {
+        store.remove(.keyboardStatus)
+    }
 }

@@ -29,9 +29,13 @@ struct HomeView: View {
                     }
                 }
                 Button(action: coordinator.toggleRecording) {
-                    Label(isRecording ? "Zatrzymaj nagrywanie" : "Nagraj", systemImage: isRecording ? "stop.fill" : "mic.fill")
-                        .font(.title2)
-                        .frame(maxWidth: .infinity, minHeight: 72)
+                    HStack(spacing: 8) {
+                        Image(systemName: isRecording ? "stop.fill" : "mic.fill")
+                            .accessibilityHidden(true)
+                        Text(isRecording ? "Zatrzymaj nagrywanie" : "Nagraj")
+                    }
+                    .font(.title2)
+                    .frame(maxWidth: .infinity, minHeight: 72)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(isTranscribing)

@@ -8,13 +8,13 @@ struct OnboardingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Binding var settings: AppSettings
-    @State private var keyboardAdded = false
-    @State private var fullAccess = false
+    @State private var openedAt = Date.now
+    @State private var keyboardVerification: KeyboardVerification = .unverified
     @State private var microphoneAllowed = false
     @State private var requestingPermission = false
     @State private var startedSession = false
     @State private var testText = ""
-    @State private var skippedSteps: Set<Int> = []
+    @State private var skippedSteps: Set<OnboardingStep> = []
 
     var body: some View {
         Form {
@@ -23,23 +23,23 @@ struct OnboardingView: View {
             }
 
             Section {
-                stepStatus(1, title: "Dodaj klawiaturę VoiceBar", done: keyboardAdded)
-                Text("W Ustawieniach iOS wybierz Klawiatury → Dodaj klawiaturę → VoiceBar.")
+                stepStatus(.addKeyboard, title: "Dodaj klawiaturę VoiceBar")
+                Text("W Ustawieniach iOS wybierz Klawiatury → Dodaj klawiaturę → VoiceBar. System nie udostępnia aplikacji listy klawiatur, więc kroki 1 i 2 potwierdzą się po włączeniu pełnego dostępu i otwarciu klawiatury VoiceBar.")
                     .foregroundStyle(.secondary)
                 settingsButton
-                skipButton(1, done: keyboardAdded)
+                skipButton(.addKeyboard)
             }
 
             Section {
-                stepStatus(2, title: "Włącz pełny dostęp", done: fullAccess)
-                Text("Otwórz ustawienia klawiatury VoiceBar i włącz Pełny dostęp. Następnie wybierz klawiaturę VoiceBar, aby odświeżyć status.")
+                stepStatus(.enableFullAccess, title: "Włącz pełny dostęp")
+                Text("Otwórz ustawienia klawiatury VoiceBar i włącz Pełny dostęp. Następnie wybierz klawiaturę VoiceBar w polu testowym poniżej lub w innej aplikacji, aby potwierdzić status.")
                     .foregroundStyle(.secondary)
                 settingsButton
-                skipButton(2, done: fullAccess)
+                skipButton(.enableFullAccess)
             }
 
             Section {
-                stepStatus(3, title: "Zezwól na mikrofon", done: microphoneAllowed)
+                stepStatus(.allowMicrophone, title: "Zezwól na mikrofon")
                 if !microphoneAllowed {
                     Button("Zezwól na mikrofon") {
                         requestingPermission = true
@@ -54,11 +54,11 @@ struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                     settingsButton
                 }
-                skipButton(3, done: microphoneAllowed)
+                skipButton(.allowMicrophone)
             }
 
             Section {
-                stepStatus(4, title: "Wypróbuj dyktowanie", done: testCompleted)
+                stepStatus(.tryDictation, title: "Wypróbuj dyktowanie")
                 Button("Rozpocznij sesję") {
                     coordinator.startSession()
                     startedSession = coordinator.isActive
@@ -68,11 +68,11 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
                 TextField("Tutaj pojawi się podyktowany tekst", text: $testText, axis: .vertical)
                     .lineLimit(3...6)
-                skipButton(4, done: testCompleted)
+                skipButton(.tryDictation)
             }
 
             Section {
-                Button(allCompleted ? "Gotowe" : "Pomiń") {
+                Button(checklist.allCompleted ? "Gotowe" : "Pomiń") {
                     coordinator.settingsStore.update { $0.onboardingCompleted = true }
                     settings = coordinator.settingsStore.load()
                 }
@@ -98,8 +98,13 @@ struct OnboardingView: View {
         startedSession && !testText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var allCompleted: Bool {
-        keyboardAdded && fullAccess && microphoneAllowed && testCompleted
+    private var checklist: OnboardingChecklist {
+        OnboardingChecklist(
+            keyboardVerification: keyboardVerification,
+            microphoneAllowed: microphoneAllowed,
+            testCompleted: testCompleted,
+            skipped: skippedSteps
+        )
     }
 
     private var settingsButton: some View {
@@ -108,27 +113,47 @@ struct OnboardingView: View {
         }
     }
 
-    private func stepStatus(_ step: Int, title: String, done: Bool) -> some View {
-        VStack(alignment: .leading) {
-            Text("\(step). \(title)").font(.headline)
-            Label(done ? "Gotowe" : skippedSteps.contains(step) ? "Pominięto" : "Do zrobienia",
-                  systemImage: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? .green : .secondary)
+    private func stepStatus(_ step: OnboardingStep, title: String) -> some View {
+        let status = checklist.state(for: step)
+        return VStack(alignment: .leading) {
+            Text("\(step.rawValue). \(title)").font(.headline)
+            Label(statusLabel(for: status), systemImage: statusSymbol(for: status))
+                .foregroundStyle(status == .done ? .green : .secondary)
+        }
+    }
+
+    private func statusLabel(for status: OnboardingStepState) -> String {
+        switch status {
+        case .done: "Gotowe"
+        case .pending: "Do zrobienia"
+        case .unverified: "Niepotwierdzone"
+        case .needsRecheck: "Wymaga potwierdzenia"
+        case .skipped: "Pominięto"
+        }
+    }
+
+    private func statusSymbol(for status: OnboardingStepState) -> String {
+        switch status {
+        case .done: "checkmark.circle.fill"
+        case .needsRecheck: "arrow.clockwise.circle"
+        case .pending, .unverified, .skipped: "circle"
         }
     }
 
     @ViewBuilder
-    private func skipButton(_ step: Int, done: Bool) -> some View {
-        if !done && !skippedSteps.contains(step) {
-            Button("Pomiń krok \(step)") { _ = skippedSteps.insert(step) }
+    private func skipButton(_ step: OnboardingStep) -> some View {
+        let status = checklist.state(for: step)
+        if status != .done && status != .skipped {
+            Button("Pomiń krok \(step.rawValue)") { _ = skippedSteps.insert(step) }
         }
     }
 
     private func refreshStatus() {
-        let status = coordinator.keyboardStatus()
-        let keyboards = UserDefaults.standard.stringArray(forKey: "AppleKeyboards") ?? []
-        keyboardAdded = keyboards.contains(AppIdentity.keyboardBundleID)
-        fullAccess = keyboardAdded && status?.hasFullAccess == true
+        keyboardVerification = KeyboardVerification.evaluate(
+            coordinator.keyboardStatus(),
+            observedSince: openedAt,
+            now: .now
+        )
         microphoneAllowed = AudioCapture.hasPermission
         if coordinator.isActive { startedSession = true }
     }
