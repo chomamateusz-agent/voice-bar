@@ -213,6 +213,7 @@ final class DictationCoordinator {
     }
 
     private func beginTake(for requestID: UUID) {
+        isInterrupted = false
         capture?.beginTake()
         scheduleTakeLimit(for: requestID)
     }

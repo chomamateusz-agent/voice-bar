@@ -84,6 +84,12 @@ public final class FailedTakeStore: Sendable {
             try removeFiles()
             return nil
         }
+        let audioFile = audioFile(for: metadata)
+        guard FileManager.default.fileExists(atPath: audioFile.path) else {
+            try removeFiles()
+            return nil
+        }
+        try removeFiles(except: [audioFile, metadataFile])
         return metadata
     }
 
@@ -110,6 +116,9 @@ public final class FailedTakeStore: Sendable {
     private func removeFiles(except kept: [URL] = []) throws {
         let names = Set(kept.map(\.lastPathComponent))
         let manager = FileManager.default
+        if !names.contains(metadataFile.lastPathComponent), manager.fileExists(atPath: metadataFile.path) {
+            try manager.removeItem(at: metadataFile)
+        }
         for file in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         where !names.contains(file.lastPathComponent) {
             try manager.removeItem(at: file)

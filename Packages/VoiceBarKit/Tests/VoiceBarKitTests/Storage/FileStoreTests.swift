@@ -136,6 +136,32 @@ struct FileStoreTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
+    @Test func metadataLeftWithoutItsAudioIsRemoved() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FailedTakeStore(directory: directory)
+        let metadata = FailedTakeMetadata(
+            requestID: UUID(), provider: .groq, model: "whisper-large-v3", language: .polish, duration: 1
+        )
+        try store.save(audio: Data([1]), metadata: metadata)
+        try FileManager.default.removeItem(at: directory.appending(path: "\(metadata.requestID.uuidString).wav"))
+        #expect(try store.latestMetadata() == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
+    @Test func audioFromAnUnfinishedSaveIsRemoved() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FailedTakeStore(directory: directory)
+        let metadata = FailedTakeMetadata(
+            requestID: UUID(), provider: .groq, model: "whisper-large-v3", language: .polish, duration: 1
+        )
+        try store.save(audio: Data([1]), metadata: metadata)
+        try Data([2]).write(to: directory.appending(path: "\(UUID().uuidString).wav"))
+        #expect(try store.latest() == FailedTake(audio: Data([1]), metadata: metadata))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 2)
+    }
+
     @Test func clearingRetriedTakeKeepsNewerFailure() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
