@@ -13,14 +13,16 @@ struct VoiceBarLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: VoiceBarActivityAttributes.self) { context in
             HStack(spacing: 12) {
-                PhaseIcon(phase: context.state.phase)
+                PhaseIcon(phase: context.state.phase, isStale: context.isStale)
                     .font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.state.phase.title)
+                    Text(context.isStale ? "Sesja wygasła" : context.state.phase.title)
                         .font(.headline)
-                    PhaseDetail(state: context.state)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !context.isStale {
+                        PhaseDetail(state: context.state)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
             }
@@ -30,24 +32,28 @@ struct VoiceBarLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    PhaseIcon(phase: context.state.phase)
+                    PhaseIcon(phase: context.state.phase, isStale: context.isStale)
                         .font(.title2)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.phase.title)
+                    Text(context.isStale ? "Sesja wygasła" : context.state.phase.title)
                         .font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    PhaseDetail(state: context.state)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !context.isStale {
+                        PhaseDetail(state: context.state)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } compactLeading: {
-                PhaseIcon(phase: context.state.phase)
+                PhaseIcon(phase: context.state.phase, isStale: context.isStale)
             } compactTrailing: {
-                CompactTimer(state: context.state)
+                if !context.isStale {
+                    CompactTimer(state: context.state)
+                }
             } minimal: {
-                PhaseIcon(phase: context.state.phase)
+                PhaseIcon(phase: context.state.phase, isStale: context.isStale)
             }
             .widgetURL(openAppURL)
         }
@@ -62,10 +68,11 @@ struct VoiceBarLiveActivity: Widget {
 
 private struct PhaseIcon: View {
     let phase: VoiceBarActivityAttributes.Phase
+    let isStale: Bool
 
     var body: some View {
-        Image(systemName: phase.symbol)
-            .foregroundStyle(phase == .recording ? .red : phase == .error ? .orange : .accentColor)
+        Image(systemName: isStale ? "mic.slash" : phase.symbol)
+            .foregroundStyle(isStale ? .gray : phase == .recording ? .red : phase == .error ? .orange : .accentColor)
     }
 }
 

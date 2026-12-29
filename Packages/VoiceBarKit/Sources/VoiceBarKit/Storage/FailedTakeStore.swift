@@ -64,6 +64,12 @@ public final class FailedTakeStore: Sendable {
         }
     }
 
+    public func recover(from inFlight: FailedTakeStore, now: Date = Date()) throws {
+        guard let take = try inFlight.latest(now: now) else { return }
+        try save(audio: take.audio, metadata: take.metadata)
+        try inFlight.clear(requestID: take.metadata.requestID)
+    }
+
     public func clear() throws {
         try lock.withLock { try removeFiles() }
     }

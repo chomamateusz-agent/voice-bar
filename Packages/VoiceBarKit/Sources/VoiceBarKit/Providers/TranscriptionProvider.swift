@@ -28,6 +28,7 @@ public struct ProviderConfiguration: Sendable {
 public enum TranscriptionError: Error, Equatable, Sendable {
     case missingAPIKey(ProviderID)
     case sharingNotAllowed(ProviderID)
+    case payloadTooLarge(ProviderID)
     case unauthorized(String?)
     case rateLimited(String?)
     case invalidRequest(String?)
@@ -45,6 +46,8 @@ public enum TranscriptionError: Error, Equatable, Sendable {
             "Brak klucza API dla \(provider.displayName). Dodaj go w Ustawieniach."
         case .sharingNotAllowed(let provider):
             "Brak zgody na wysyłanie danych do \(provider.displayName). Włącz ją w Ustawieniach."
+        case .payloadTooLarge(let provider):
+            "Nagranie za długie dla \(provider.displayName). Ponów je w Historii u innego dostawcy."
         case .unauthorized:
             "Klucz API został odrzucony. Sprawdź, czy jest poprawny i aktywny."
         case .rateLimited:

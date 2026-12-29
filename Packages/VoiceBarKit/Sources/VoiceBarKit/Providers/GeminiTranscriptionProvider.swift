@@ -1,6 +1,8 @@
 import Foundation
 
 public struct GeminiTranscriptionProvider: TranscriptionProvider {
+    static let documentedInlineRequestBytes = 20_000_000
+
     public let id: ProviderID = .gemini
     private let configuration: ProviderConfiguration
     private let http: HTTPClient
@@ -27,11 +29,19 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
             ]]],
             "generationConfig": generationConfig,
         ]
+        let requestBody = try JSONSerialization.data(withJSONObject: body)
         var request = authorizedRequest(path: "models/\(configuration.model):generateContent", method: "POST")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.httpBody = requestBody
 
-        let data = try await http.sendExpectingSuccess(request, redacting: configuration.apiKey)
+        let data: Data
+        do {
+            data = try await http.sendExpectingSuccess(request, redacting: configuration.apiKey)
+        } catch TranscriptionError.invalidRequest(let message)
+            where requestBody.count > Self.documentedInlineRequestBytes
+            && Self.isSizeRefusal(message) {
+            throw TranscriptionError.payloadTooLarge(.gemini)
+        }
         guard let response = try? JSONDecoder().decode(TranscriptionResponse.self, from: data),
               let parts = response.candidates.first?.content?.parts else {
             throw TranscriptionError.invalidResponse
@@ -50,6 +60,11 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
         _ = try await http.sendExpectingSuccess(
             authorizedRequest(path: "models", method: "GET"), redacting: configuration.apiKey
         )
+    }
+
+    private static func isSizeRefusal(_ message: String?) -> Bool {
+        guard let message else { return true }
+        return ["size", "too large", "exceed"].contains { message.localizedCaseInsensitiveContains($0) }
     }
 
     private var isTranscriptionModel: Bool { configuration.model.hasPrefix("gemini-transcribe") }

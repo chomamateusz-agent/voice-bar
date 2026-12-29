@@ -95,11 +95,15 @@ Optional AI Enhancement step (off by default): sends the transcript to a chosen 
 Groq, Gemini) with a Polish clean-up prompt (punctuation, casing, filler words; never changes
 meaning) and falls back to the raw transcript on error or timeout.
 
-Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers); never persisted beyond the
-request except for the last failed or interrupted take (call, Siri, lost audio input) kept for retry.
-It is deleted when its own retry succeeds, when the user removes it in History, when a newer failed
-take replaces it, or once it is 24 h old: expired audio is never offered for retry and is erased at the
-next launch, return to the foreground or session end.
+Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers). A finished recording is written
+temporarily to a backup-excluded, file-protected in-flight store before the first provider request,
+so a crash or termination during upload does not lose it, and is erased as soon as the request
+succeeds or is cancelled. On failure it becomes the kept take; a take left in flight by a terminated
+app becomes the kept take at the next launch. Only the single latest failed or interrupted take
+(call, Siri, lost audio input) is kept for retry in History, and a successful dictation never removes
+it. It is deleted when its own retry succeeds, when the user removes it in History, when a newer
+failed take replaces it, or once it is 24 h old: expired audio is never offered for retry and is
+erased at the next launch, return to the foreground or session end.
 
 ## 6. Secrets
 
@@ -123,8 +127,8 @@ need the keys. Logging uses `os.Logger` with `privacy: .private` for any user te
 Live status checks (re-evaluated on `scenePhase` active) and direct links to iOS Settings via
 `UIApplication.openSettingsURLString`:
 
-1. Add the VoiceBar keyboard (detect through `UITextInputMode.activeInputModes` / the keyboard's
-   App Group heartbeat).
+1. Add the VoiceBar keyboard (confirmed only by the keyboard's own App Group status, which needs
+   Full Access; until then the step reads "Niepotwierdzone").
 2. Enable Full Access (the keyboard writes `hasFullAccess` into the App Group).
 3. Allow the microphone (`AVAudioApplication.requestRecordPermission`).
 4. Start the background session and dictate into a test field.

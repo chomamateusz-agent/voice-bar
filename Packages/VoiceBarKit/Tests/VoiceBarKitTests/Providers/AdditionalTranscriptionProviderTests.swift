@@ -135,6 +135,35 @@ struct GeminiTranscriptionProviderTests {
         let result = try await makeProvider(.gemini, server: server).transcribe(audio: sampleAudio, language: .auto)
         #expect(result == Transcript(text: "Tekst zastępczy"))
     }
+
+    @Test func refusedOversizedRecordingPointsToAnotherProvider() async {
+        let tenMinutes = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
+        let refusal = #"{"error":{"message":"Request payload size exceeds the limit: 20971520 bytes."}}"#
+        let refusing = MockServer.replying(.json(400, refusal))
+        await #expect(throws: TranscriptionError.payloadTooLarge(.gemini)) {
+            try await makeProvider(.gemini, server: refusing).transcribe(audio: tenMinutes, language: .polish)
+        }
+        #expect(refusing.requests.count == 1)
+
+        for message in ["API key not valid.", "models/x is not found"] {
+            let server = MockServer.replying(.json(400, #"{"error":{"message":"\#(message)"}}"#))
+            await #expect(throws: TranscriptionError.invalidRequest(message)) {
+                try await makeProvider(.gemini, server: server).transcribe(audio: tenMinutes, language: .polish)
+            }
+        }
+
+        let small = MockServer.replying(.json(400, #"{"error":{"message":"Bad audio."}}"#))
+        await #expect(throws: TranscriptionError.invalidRequest("Bad audio.")) {
+            try await makeProvider(.gemini, server: small).transcribe(audio: sampleAudio, language: .polish)
+        }
+    }
+
+    @Test func longRecordingIsStillSentWhenTheServerAcceptsIt() async throws {
+        let tenMinutes = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
+        let server = MockServer.replying(.json(200, #"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#))
+        let result = try await makeProvider(.gemini, server: server).transcribe(audio: tenMinutes, language: .polish)
+        #expect(result.text == "ok")
+    }
 }
 
 struct TranscriptionProvidersTests {
