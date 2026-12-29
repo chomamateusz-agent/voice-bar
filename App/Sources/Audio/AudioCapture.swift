@@ -19,6 +19,8 @@ enum AudioCaptureError: Error, Equatable {
         case .interrupted: "Nagrywanie zostało przerwane przez system."
         }
     }
+
+    static let interruptedWithSavedTake = "Nagrywanie przerwane. Fragment jest w Historii aplikacji."
 }
 
 final class AudioCapture: @unchecked Sendable {
@@ -100,6 +102,8 @@ final class AudioCapture: @unchecked Sendable {
     var running: Bool { isRunning && engine.isRunning }
 
     var isCapturing: Bool { take.isCapturing }
+
+    var takeDuration: TimeInterval { take.duration(sampleRate: Self.sampleRate) }
 
     func beginTake() {
         take.begin()

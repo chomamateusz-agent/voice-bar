@@ -31,6 +31,8 @@ struct HistoryView: View {
                         }
                     }
                     .disabled(retrying)
+                    Button("Usuń nagranie", systemImage: "trash", role: .destructive) { deleteFailedTake(failedTake) }
+                        .disabled(retrying)
                 }
             }
 
@@ -137,6 +139,16 @@ struct HistoryView: View {
         } catch {
             reload()
             storageError = "Nie udało się usunąć dyktowania. Spróbuj ponownie."
+        }
+    }
+
+    private func deleteFailedTake(_ take: FailedTake) {
+        do {
+            try coordinator.failedTakes?.clear(requestID: take.metadata.requestID)
+            reload()
+        } catch {
+            reload()
+            storageError = "Nie udało się usunąć nagrania. Spróbuj ponownie."
         }
     }
 

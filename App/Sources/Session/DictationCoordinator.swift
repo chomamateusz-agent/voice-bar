@@ -2,6 +2,7 @@ import AVFAudio
 import Foundation
 import Observation
 import os
+import UIKit
 import VoiceBarKit
 
 enum DictationOutcome: Sendable {
@@ -153,6 +154,11 @@ final class DictationCoordinator {
             cancelTakeLimit()
             capture?.discardTake()
             level = 0
+        case .preserveCapture(let requestID):
+            cancelTakeLimit()
+            let samples = capture?.finishTake() ?? []
+            level = 0
+            preserve(samples: samples, requestID: requestID)
         case .cancelTranscription:
             transcriptionTask?.cancel()
             transcriptionTask = nil
@@ -228,7 +234,7 @@ final class DictationCoordinator {
     private func audioInterrupted(began: Bool) {
         guard machine.isActive else { return }
         if began {
-            failRecordingIfNeeded(AudioCaptureError.interrupted.userMessage)
+            failRecordingIfNeeded(.interrupted)
         } else {
             restartAudio(discardingEngine: false)
         }
@@ -237,7 +243,7 @@ final class DictationCoordinator {
     private func restartAudio(discardingEngine: Bool) {
         guard machine.isActive else { return }
         if discardingEngine {
-            failRecordingIfNeeded(AudioCaptureError.interrupted.userMessage)
+            failRecordingIfNeeded(.interrupted)
             capture?.stop()
             capture = nil
             beginAudioSession()
@@ -246,12 +252,14 @@ final class DictationCoordinator {
         do {
             try capture?.restart()
         } catch {
-            failRecordingIfNeeded(error.userMessage)
+            failRecordingIfNeeded(error)
         }
     }
 
-    private func failRecordingIfNeeded(_ message: String) {
+    private func failRecordingIfNeeded(_ error: AudioCaptureError) {
         guard case .recording = machine.state else { return }
+        let keepsTake = failedTakes != nil && (capture?.takeDuration ?? 0) >= Self.minimumTakeDuration
+        let message = keepsTake ? AudioCaptureError.interruptedWithSavedTake : error.userMessage
         send(.recordingFailed(message: message, at: .now))
     }
 
@@ -331,7 +339,9 @@ final class DictationCoordinator {
         let model = settings.transcriptionModel(for: provider)
         let secrets = secrets
         let failedTakes = failedTakes
+        let backgroundTime = BackgroundTime(name: "transcribe-take")
         transcriptionTask = Task { [weak self] in
+            defer { backgroundTime.end() }
             let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
             let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
             guard !Task.isCancelled else { return }
@@ -351,6 +361,34 @@ final class DictationCoordinator {
         }
     }
 
+    private func preserve(samples: [Int16], requestID: UUID) {
+        let sampleRate = Int(AudioCapture.sampleRate)
+        guard let failedTakes, Double(samples.count) / Double(sampleRate) >= Self.minimumTakeDuration else { return }
+        let settings = settingsStore.load()
+        let provider = settings.transcriptionProvider
+        let model = settings.transcriptionModel(for: provider)
+        let backgroundTime = BackgroundTime(name: "preserve-take")
+        Task {
+            await Self.offMainActor {
+                let payload = AudioPayload.wav(samples: samples, sampleRate: sampleRate)
+                let metadata = FailedTakeMetadata(
+                    requestID: requestID,
+                    createdAt: .now,
+                    provider: provider,
+                    model: model,
+                    language: settings.language,
+                    duration: payload.duration
+                )
+                do {
+                    try failedTakes.save(audio: payload.data, metadata: metadata)
+                } catch {
+                    Self.logger.error("Preserving an interrupted take failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            backgroundTime.end()
+        }
+    }
+
     private func finish(
         _ outcome: DictationOutcome,
         requestID: UUID,
@@ -362,7 +400,6 @@ final class DictationCoordinator {
         switch outcome {
         case .success(let text, let rawText, let enhanced):
             record(text: text, rawText: rawText, enhanced: enhanced, provider: provider, model: model, language: language)
-            try? failedTakes?.clear()
             send(.transcriptionFinished(requestID: requestID, text: text, at: .now))
         case .failure(let error):
             send(.transcriptionFailed(requestID: requestID, message: error.userMessage, at: .now))

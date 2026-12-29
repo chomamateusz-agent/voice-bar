@@ -25,6 +25,16 @@ struct TakeBufferTests {
         #expect(buffer.finish().isEmpty)
     }
 
+    @Test func durationTracksOnlyThePendingTake() {
+        let buffer = TakeBuffer()
+        #expect(buffer.duration(sampleRate: 16_000) == 0)
+        buffer.begin()
+        buffer.append(Array(repeating: 1, count: 8_000))
+        #expect(buffer.duration(sampleRate: 16_000) == 0.5)
+        _ = buffer.finish()
+        #expect(buffer.duration(sampleRate: 16_000) == 0)
+    }
+
     @Test func beginningANewTakeDropsSamplesFromThePreviousOne() {
         let buffer = TakeBuffer()
         buffer.begin()

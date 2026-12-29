@@ -15,6 +15,10 @@ public final class TakeBuffer: Sendable {
         state.withLock { $0.isCapturing }
     }
 
+    public func duration(sampleRate: Double) -> TimeInterval {
+        state.withLock { Double($0.samples.count) } / sampleRate
+    }
+
     public func begin() {
         state.withLock { $0 = State(isCapturing: true) }
     }
