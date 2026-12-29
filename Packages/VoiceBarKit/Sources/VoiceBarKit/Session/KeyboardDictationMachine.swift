@@ -37,6 +37,7 @@ public enum KeyboardDictationMessages {
     public static let hostUnreachable = "Nie udało się połączyć z aplikacją VoiceBar. Otwórz ją i spróbuj ponownie."
     public static let hostStopped = "Aplikacja VoiceBar przestała odpowiadać."
     public static let sessionEnded = "Sesja VoiceBar została zakończona."
+    public static let notInserted = "Nie wstawiono tekstu. Znajdziesz go w Historii VoiceBar."
 }
 
 public struct KeyboardDictationMachine: Sendable {
@@ -49,6 +50,7 @@ public struct KeyboardDictationMachine: Sendable {
     public private(set) var abandonedRequestID: UUID?
     public var origin: DictationOrigin?
     public var documentID: UUID?
+    private var deferredSnapshot: SessionSnapshot?
 
     public init(lastInsertedRequestID: UUID? = nil, origin: DictationOrigin? = nil, documentID: UUID? = nil) {
         self.lastInsertedRequestID = lastInsertedRequestID
@@ -139,12 +141,17 @@ public struct KeyboardDictationMachine: Sendable {
         case .recording, .transcribing:
             if !hostAlive { state = .error(message: KeyboardDictationMessages.hostStopped) }
             return []
-        case .idle, .error:
+        case .idle:
+            guard hostAlive, documentID != nil, let snapshot = deferredSnapshot else { return [] }
+            apply(snapshot, hostAlive: hostAlive, at: now)
+            return []
+        case .error:
             return []
         }
     }
 
     private mutating func apply(_ snapshot: SessionSnapshot, hostAlive: Bool, at now: Date) {
+        deferredSnapshot = nil
         let ownID = state.requestID
         let matches = snapshot.requestID != nil && snapshot.requestID == ownID
 
@@ -165,16 +172,22 @@ public struct KeyboardDictationMachine: Sendable {
             state = .idle
 
         case (.recording, .idle) where hostAlive:
-            guard let id = snapshot.requestID, canAdopt(id) else { return }
+            guard let id = snapshot.requestID, canAdopt(id) else { return deferUntilDocumentIsKnown(snapshot) }
             state = .recording(requestID: id, startedAt: snapshot.recordingStartedAt ?? now)
 
         case (.transcribing, .idle) where hostAlive:
-            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else { return }
+            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else {
+                return deferUntilDocumentIsKnown(snapshot)
+            }
             state = .transcribing(requestID: id, since: now)
 
         default:
             break
         }
+    }
+
+    private mutating func deferUntilDocumentIsKnown(_ snapshot: SessionSnapshot) {
+        if documentID == nil { deferredSnapshot = snapshot }
     }
 
     private mutating func deliver(_ result: DictationResult) -> [KeyboardDictationEffect] {
@@ -185,7 +198,11 @@ public struct KeyboardDictationMachine: Sendable {
             state = .error(message: message)
             return [consumed]
         }
-        guard origin?.permits(id, in: documentID) == true else { return abandon(id) + [consumed] }
+        guard origin?.permits(id, in: documentID) == true else {
+            let effects = abandon(id) + [consumed]
+            state = .error(message: KeyboardDictationMessages.notInserted)
+            return effects
+        }
         state = .idle
         guard let text = result.text, !text.isEmpty else { return [consumed] }
         lastInsertedRequestID = id

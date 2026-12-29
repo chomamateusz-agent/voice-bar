@@ -225,13 +225,46 @@ import Testing
         #expect(unknownCurrentDocument.state == .idle)
     }
 
+    @Test(arguments: [SessionPhase.recording, .transcribing])
+    func liveRequestIsAdoptedOnceTheDocumentBecomesKnown(phase: SessionPhase) {
+        var machine = KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: document))
+        _ = machine.handle(.snapshotChanged(snapshot(phase, id), hostAlive: true, at: at(1)))
+        _ = machine.handle(.tick(at: at(1.25), hostAlive: true))
+        #expect(machine.state == .idle)
+
+        machine.documentID = document
+        _ = machine.handle(.tick(at: at(1.5), hostAlive: false))
+        #expect(machine.state == .idle)
+        _ = machine.handle(.tick(at: at(1.75), hostAlive: true))
+        #expect(machine.state.requestID == id)
+    }
+
+    @Test func deferredAdoptionStillFailsClosedForForeignDocumentsAndFinishedSessions() {
+        let origin = DictationOrigin(requestID: id, documentID: document)
+        var foreign = KeyboardDictationMachine(origin: origin)
+        _ = foreign.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
+        foreign.documentID = otherDocument
+        _ = foreign.handle(.tick(at: at(1.25), hostAlive: true))
+        #expect(foreign.state == .idle)
+        foreign.documentID = document
+        _ = foreign.handle(.tick(at: at(1.5), hostAlive: true))
+        #expect(foreign.state == .idle)
+
+        var finished = KeyboardDictationMachine(origin: origin)
+        _ = finished.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
+        _ = finished.handle(.snapshotChanged(snapshot(.ready, nil), hostAlive: true, at: at(2)))
+        finished.documentID = document
+        _ = finished.handle(.tick(at: at(2.25), hostAlive: true))
+        #expect(finished.state == .idle)
+    }
+
     @Test func resultForDocumentLeftMidTakeIsDiscardedNotInserted() {
         var machine = connected()
         _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(1)))
         machine.documentID = otherDocument
         let effects = machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2))))
         #expect(effects == [.recordOrigin(.abandoned(id)), .discardResult(requestID: id)])
-        #expect(machine.state == .idle)
+        #expect(machine.state == .error(message: KeyboardDictationMessages.notInserted))
     }
 
     @Test func abandoningDoesNotOverwriteNewerOriginFromAnotherInstance() {

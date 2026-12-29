@@ -138,10 +138,14 @@ final class KeyboardViewController: UIInputViewController {
 
     private func handle(_ event: KeyboardDictationEvent) {
         if let ipc { machine.origin = ipc.origin() }
-        machine.documentID = (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
+        machine.documentID = currentDocumentID
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
+    }
+
+    private var currentDocumentID: UUID? {
+        (textDocumentProxy as? NSObject).flatMap(NullableDocumentIdentifier.read)
     }
 
     private func perform(_ effect: KeyboardDictationEffect) {
@@ -170,11 +174,11 @@ final class KeyboardViewController: UIInputViewController {
         var text = TextInsertion.prepare(transcript, after: textDocumentProxy.documentContextBeforeInput, autoSpace: settings.autoSpace)
         if settings.enterAfterInsertion { text += "\n" }
         textDocumentProxy.insertText(text)
-        undo.record(text)
+        undo.record(text, in: currentDocumentID)
     }
 
     private func undoLastInsertion() {
-        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput) else { return }
+        guard let count = undo.undo(contextBefore: textDocumentProxy.documentContextBeforeInput, in: currentDocumentID) else { return }
         for _ in 0..<count { textDocumentProxy.deleteBackward() }
         haptic(.light)
     }
