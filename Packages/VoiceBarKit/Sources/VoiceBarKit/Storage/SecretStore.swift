@@ -8,6 +8,14 @@ public protocol SecretStore: Sendable {
     func hasAPIKey(for provider: ProviderID) throws -> Bool
 }
 
+public extension SecretStore {
+    func apiKey(for provider: ProviderID, consentedIn settings: AppSettings) throws -> String {
+        guard settings.allowsSharing(with: provider) else { throw TranscriptionError.sharingNotAllowed(provider) }
+        guard let key = try apiKey(for: provider), !key.isEmpty else { throw TranscriptionError.missingAPIKey(provider) }
+        return key
+    }
+}
+
 public struct SecretStoreError: Error, Equatable, Sendable {
     public let status: OSStatus
 

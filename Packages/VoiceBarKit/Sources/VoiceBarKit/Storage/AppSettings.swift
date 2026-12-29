@@ -50,8 +50,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var enterAfterInsertion = false
     public var idleTimeout: IdleTimeout = .fiveMinutes
     public var onboardingCompleted = false
+    public var sharingConsents: Set<ProviderID> = []
 
     public init() {}
+
+    public func allowsSharing(with provider: ProviderID) -> Bool {
+        sharingConsents.contains(provider)
+    }
+
+    public mutating func setSharing(_ allowed: Bool, with provider: ProviderID) {
+        if allowed {
+            sharingConsents.insert(provider)
+        } else {
+            sharingConsents.remove(provider)
+        }
+    }
 
     public func transcriptionModel(for provider: ProviderID) -> String {
         guard let model = transcriptionModels[provider],
@@ -72,7 +85,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case transcriptionProvider, transcriptionModels, language, enhancementEnabled
         case enhancementProvider, enhancementModels, keyboardHeight, hapticsEnabled
-        case autoSpace, enterAfterInsertion, idleTimeout, onboardingCompleted
+        case autoSpace, enterAfterInsertion, idleTimeout, onboardingCompleted, sharingConsents
     }
 
     public init(from decoder: any Decoder) throws {
@@ -90,6 +103,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         enterAfterInsertion = (try? values.decode(Bool.self, forKey: .enterAfterInsertion)) ?? enterAfterInsertion
         idleTimeout = (try? values.decode(IdleTimeout.self, forKey: .idleTimeout)) ?? idleTimeout
         onboardingCompleted = (try? values.decode(Bool.self, forKey: .onboardingCompleted)) ?? onboardingCompleted
+        let consents = (try? values.decode([String].self, forKey: .sharingConsents)) ?? []
+        sharingConsents = Set(consents.compactMap(ProviderID.init(rawValue:)))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -106,6 +121,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try values.encode(enterAfterInsertion, forKey: .enterAfterInsertion)
         try values.encode(idleTimeout, forKey: .idleTimeout)
         try values.encode(onboardingCompleted, forKey: .onboardingCompleted)
+        try values.encode(sharingConsents.map(\.rawValue).sorted(), forKey: .sharingConsents)
     }
 
     private static func rawModels(_ models: [ProviderID: String]) -> [String: String] {

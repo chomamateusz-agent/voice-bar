@@ -415,9 +415,7 @@ final class DictationCoordinator {
     ) async -> DictationOutcome {
         let transcript: Transcript
         do {
-            guard let apiKey = try secrets.apiKey(for: provider), !apiKey.isEmpty else {
-                return .failure(.missingAPIKey(provider))
-            }
+            let apiKey = try secrets.apiKey(for: provider, consentedIn: settings)
             let client = TranscriptionProviders.make(provider, configuration: ProviderConfiguration(apiKey: apiKey, model: model))
             transcript = try await client.transcribe(audio: payload, language: settings.language)
         } catch {
@@ -428,7 +426,7 @@ final class DictationCoordinator {
         guard settings.enhancementEnabled else { return .success(text: raw, rawText: raw, enhanced: false) }
 
         let enhancementProvider = settings.enhancementProvider
-        let enhancementKey = (try? secrets.apiKey(for: enhancementProvider)) ?? nil
+        let enhancementKey = try? secrets.apiKey(for: enhancementProvider, consentedIn: settings)
         let enhancer = enhancementKey.flatMap { key in
             TextEnhancers.make(
                 enhancementProvider,
