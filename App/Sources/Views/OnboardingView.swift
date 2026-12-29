@@ -64,7 +64,7 @@ struct OnboardingView: View {
                     startedSession = coordinator.isActive
                 }
                 .disabled(coordinator.isActive)
-                Text("Dotknij pola i przytrzymaj globus, aby wybrać VoiceBar. Naciśnij mikrofon na klawiaturze, podyktuj zdanie i zatrzymaj nagrywanie. Klucz API i zgodę na wysyłanie nagrań do wybranego dostawcy ustawisz w Ustawieniach aplikacji.")
+                Text("Dotknij pola i przytrzymaj globus, aby wybrać VoiceBar. Naciśnij mikrofon na klawiaturze, podyktuj zdanie i zatrzymaj nagrywanie. Próba wymaga klucza API i zgody na wysyłanie nagrań. Jeśli ich nie masz, zakończ konfigurację, dodaj je w Ustawieniach aplikacji i uruchom konfigurację ponownie.")
                     .foregroundStyle(.secondary)
                 TextField("Tutaj pojawi się podyktowany tekst", text: $testText, axis: .vertical)
                     .lineLimit(3...6)

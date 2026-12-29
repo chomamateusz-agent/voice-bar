@@ -33,7 +33,7 @@ struct SettingsView: View {
             } header: {
                 Text("Dostawcy i klucze API")
             } footer: {
-                Text("Nagranie dyktowania trafia bezpośrednio z telefonu do dostawcy transkrypcji, a przy włączonym ulepszaniu tekst trafia też do dostawcy AI. Dane przetwarza dostawca na swoich zasadach. Bez zgody nic nie jest wysyłane, a zgodę możesz w każdej chwili wycofać. Klucze są przechowywane wyłącznie w pęku kluczy. Zapisanie pustego pola usuwa klucz danego dostawcy.")
+                Text("Nagranie dyktowania trafia bezpośrednio z telefonu do dostawcy transkrypcji, a przy włączonym ulepszaniu tekst trafia też do dostawcy AI. Dane przetwarza dostawca na swoich zasadach. Bez zgody nagrania i tekst nie są wysyłane, a zgodę możesz w każdej chwili wycofać. Test połączenia wysyła dostawcy tylko klucz API. Klucze są przechowywane wyłącznie w pęku kluczy. Zapisanie pustego pola usuwa klucz danego dostawcy.")
             }
 
             Section("Ulepszanie tekstu przez AI") {

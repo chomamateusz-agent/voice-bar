@@ -4,11 +4,6 @@ import Observation
 import os
 import VoiceBarKit
 
-enum DictationOutcome: Sendable {
-    case success(text: String, rawText: String, enhanced: Bool)
-    case failure(TranscriptionError)
-}
-
 @MainActor
 @Observable
 final class DictationCoordinator {
@@ -23,6 +18,7 @@ final class DictationCoordinator {
 
     private let ipc: HostIPCServer?
     private let liveActivity = LiveActivityController()
+    @ObservationIgnored private let pipeline: DictationPipeline
     @ObservationIgnored private var machine: SessionMachine
     @ObservationIgnored private var capture: AudioCapture?
     @ObservationIgnored private var observation: DarwinNotifier.Observation?
@@ -45,6 +41,7 @@ final class DictationCoordinator {
     ) {
         self.settingsStore = settingsStore
         self.secrets = secrets
+        pipeline = DictationPipeline(secrets: secrets, settingsStore: settingsStore)
         ipc = groupStore.map { HostIPCServer(store: $0) }
         let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppIdentity.appGroup)
             ?? URL.applicationSupportDirectory
@@ -329,11 +326,11 @@ final class DictationCoordinator {
         let settings = settingsStore.load()
         let provider = settings.transcriptionProvider
         let model = settings.transcriptionModel(for: provider)
-        let secrets = secrets
+        let pipeline = pipeline
         let failedTakes = failedTakes
         transcriptionTask = Task { [weak self] in
             let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
-            let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
+            let outcome = await pipeline.run(payload: payload, provider: provider, model: model, settings: settings)
             guard !Task.isCancelled else { return }
             if case .failure(let error) = outcome, error != .cancelled {
                 let metadata = FailedTakeMetadata(
@@ -375,7 +372,7 @@ final class DictationCoordinator {
         var settings = settingsStore.load()
         settings.language = take.metadata.language
         let payload = AudioPayload(data: take.audio, duration: take.metadata.duration)
-        let outcome = await Self.run(payload: payload, provider: provider, model: model, settings: settings, secrets: secrets)
+        let outcome = await pipeline.run(payload: payload, provider: provider, model: model, settings: settings)
         if case .success(let text, let rawText, let enhanced) = outcome {
             record(text: text, rawText: rawText, enhanced: enhanced, provider: provider, model: model, language: settings.language)
             await Self.offMainActor { try? failedTakes?.clear(requestID: take.metadata.requestID) }
@@ -406,41 +403,6 @@ final class DictationCoordinator {
         }
     }
 
-    nonisolated static func run(
-        payload: AudioPayload,
-        provider: ProviderID,
-        model: String,
-        settings: AppSettings,
-        secrets: any SecretStore
-    ) async -> DictationOutcome {
-        let transcript: Transcript
-        do {
-            let apiKey = try secrets.apiKey(for: provider, consentedIn: settings)
-            let client = TranscriptionProviders.make(provider, configuration: ProviderConfiguration(apiKey: apiKey, model: model))
-            transcript = try await client.transcribe(audio: payload, language: settings.language)
-        } catch {
-            return .failure(TranscriptionError(wrapping: error))
-        }
-        let raw = transcript.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty else { return .failure(.emptyTranscript) }
-        guard settings.enhancementEnabled else { return .success(text: raw, rawText: raw, enhanced: false) }
-
-        let enhancementProvider = settings.enhancementProvider
-        let enhancementKey = try? secrets.apiKey(for: enhancementProvider, consentedIn: settings)
-        let enhancer = enhancementKey.flatMap { key in
-            TextEnhancers.make(
-                enhancementProvider,
-                configuration: ProviderConfiguration(apiKey: key, model: settings.enhancementModel(for: enhancementProvider))
-            )
-        }
-        let outcome = await EnhancementPipeline(enhancer: enhancer).process(raw, language: settings.language)
-        if case .fallback(let error) = outcome.status {
-            logger.notice("Enhancement fell back to raw text: \(String(describing: error), privacy: .public)")
-        }
-        let enhanced = outcome.status == .enhanced
-        return .success(text: outcome.text, rawText: raw, enhanced: enhanced)
-    }
-
     nonisolated static func testConnection(provider: ProviderID, apiKey: String) async -> TranscriptionError? {
         let model = ModelCatalog.defaultTranscriptionModel(for: provider)
         let client = TranscriptionProviders.make(provider, configuration: ProviderConfiguration(apiKey: apiKey, model: model))
@@ -449,18 +411,6 @@ final class DictationCoordinator {
             return nil
         } catch {
             return TranscriptionError(wrapping: error)
-        }
-    }
-}
-
-extension TranscriptionError {
-    init(wrapping error: any Error) {
-        switch error {
-        case let error as TranscriptionError: self = error
-        case is CancellationError: self = .cancelled
-        case let error as URLError where error.code == .cancelled: self = .cancelled
-        case let error as URLError where error.code == .timedOut: self = .timeout
-        default: self = .network(error.localizedDescription)
         }
     }
 }
