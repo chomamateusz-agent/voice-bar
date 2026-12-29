@@ -19,6 +19,8 @@ enum AudioCaptureError: Error, Equatable {
         case .interrupted: "Nagrywanie zostało przerwane przez system."
         }
     }
+
+    static let interruptedWithTake = "Nagrywanie przerwane. Sprawdź Historię VoiceBar."
 }
 
 final class AudioCapture: @unchecked Sendable {
@@ -29,6 +31,7 @@ final class AudioCapture: @unchecked Sendable {
     private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: AudioCapture.sampleRate, channels: 1, interleaved: true)!
     private let onLevel: @Sendable (Float) -> Void
     private var isRunning = false
+    private var isSessionActive = false
 
     init(onLevel: @escaping @Sendable (Float) -> Void) {
         self.onLevel = onLevel
@@ -55,6 +58,7 @@ final class AudioCapture: @unchecked Sendable {
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
             try session.setPreferredSampleRate(Self.sampleRate)
             try session.setActive(true)
+            isSessionActive = true
         } catch {
             throw .engineFailed(error.localizedDescription)
         }
@@ -79,15 +83,15 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     func restart() throws(AudioCaptureError) {
-        guard isRunning else { return }
-        stopEngine()
+        if isRunning { stopEngine() }
         try start()
     }
 
     func stop() {
         take.reset()
-        guard isRunning else { return }
-        stopEngine()
+        if isRunning { stopEngine() }
+        guard isSessionActive else { return }
+        isSessionActive = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -99,7 +103,11 @@ final class AudioCapture: @unchecked Sendable {
 
     var running: Bool { isRunning && engine.isRunning }
 
+    var isStarted: Bool { isRunning }
+
     var isCapturing: Bool { take.isCapturing }
+
+    var takeDuration: TimeInterval { take.duration(sampleRate: Self.sampleRate) }
 
     func beginTake() {
         take.begin()

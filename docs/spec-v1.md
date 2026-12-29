@@ -96,7 +96,10 @@ Groq, Gemini) with a Polish clean-up prompt (punctuation, casing, filler words; 
 meaning) and falls back to the raw transcript on error or timeout.
 
 Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers); never persisted beyond the
-request except for the last failed take kept for retry, deleted on success or after 24 h.
+request except for the last failed or interrupted take (call, Siri, lost audio input) kept for retry.
+It is deleted when its own retry succeeds, when the user removes it in History, when a newer failed
+take replaces it, or once it is 24 h old: expired audio is never offered for retry and is erased at the
+next launch, return to the foreground or session end.
 
 ## 6. Secrets
 
