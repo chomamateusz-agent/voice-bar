@@ -16,7 +16,6 @@ import Testing
         #expect(checklist.state(for: .addKeyboard) == .unverified)
         #expect(checklist.state(for: .enableFullAccess) == .unverified)
         #expect(!checklist.allCompleted)
-        #expect(checklist.canFinish)
     }
 
     @Test func keyboardWithoutFullAccessStaysUnverified() {
@@ -61,7 +60,6 @@ import Testing
         #expect(checklist.state(for: .addKeyboard) == .needsRecheck)
         #expect(checklist.state(for: .enableFullAccess) == .needsRecheck)
         #expect(!checklist.allCompleted)
-        #expect(checklist.canFinish)
     }
 
     @Test func farFutureKeyboardTimestampIsNotTrusted() {
@@ -83,7 +81,6 @@ import Testing
         #expect(checklist.state(for: .allowMicrophone) == .done)
         #expect(checklist.state(for: .tryDictation) == .skipped)
         #expect(!checklist.allCompleted)
-        #expect(checklist.canFinish)
     }
 
     @Test func verifiedKeyboardOverridesPreviousSkip() {

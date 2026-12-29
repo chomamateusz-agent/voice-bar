@@ -82,6 +82,4 @@ public struct OnboardingChecklist: Equatable, Sendable {
     public var allCompleted: Bool {
         OnboardingStep.allCases.allSatisfy { state(for: $0) == .done }
     }
-
-    public var canFinish: Bool { true }
 }
