@@ -74,6 +74,7 @@ import Testing
         }
         var unknownOrigin = InsertionUndo()
         unknownOrigin.record("Cześć.", in: nil)
+        #expect(!unknownOrigin.canUndo)
         #expect(unknownOrigin.undo(contextBefore: "Cześć.", in: nil) == nil)
     }
 }

@@ -142,9 +142,14 @@ public struct KeyboardDictationMachine: Sendable {
             guard !opened, !hostAlive, waited >= Self.ackTimeout else { return [] }
             state = .connecting(requestID: id, since: since, openedHostApp: true)
             return [.openHostApp(requestID: id)]
-        case .recording, .transcribing:
+        case .recording:
             if !hostAlive { state = .error(message: KeyboardDictationMessages.hostStopped) }
             return []
+        case .transcribing(let id, _):
+            guard !hostAlive else { return [] }
+            let effects = abandon(id)
+            state = .error(message: KeyboardDictationMessages.hostStopped)
+            return effects
         case .idle, .error:
             return []
         }

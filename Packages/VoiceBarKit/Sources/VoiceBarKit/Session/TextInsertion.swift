@@ -38,7 +38,7 @@ public struct InsertionUndo: Equatable, Sendable {
     public var canUndo: Bool { lastInserted != nil }
 
     public mutating func record(_ inserted: String, in documentID: UUID?) {
-        lastInserted = inserted.isEmpty ? nil : inserted
+        lastInserted = inserted.isEmpty || documentID == nil ? nil : inserted
         self.documentID = documentID
     }
 

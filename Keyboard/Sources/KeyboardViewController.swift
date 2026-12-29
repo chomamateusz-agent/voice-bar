@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private var ticker: Timer?
     private var settings = AppSettings()
     private var undo = InsertionUndo()
+    private var needsResync = false
     private var machine = KeyboardDictationMachine(
         lastInsertedRequestID: UserDefaults.standard.string(forKey: KeyboardViewController.lastInsertedKey).flatMap(UUID.init)
     )
@@ -133,14 +134,17 @@ final class KeyboardViewController: UIInputViewController {
 
     private func tick() {
         let now = Date.now
-        let awaitedDocumentID = machine.awaitsDocumentID
         handle(.tick(at: now, hostAlive: ipc?.isHostAlive(at: now) ?? false))
-        if awaitedDocumentID, machine.documentID != nil { received(.state) }
+        guard needsResync else { return }
+        needsResync = false
+        received(.state)
     }
 
     private func handle(_ event: KeyboardDictationEvent) {
         if let ipc { machine.origin = ipc.origin() }
+        let awaitedDocumentID = machine.awaitsDocumentID
         machine.documentID = currentDocumentID
+        if awaitedDocumentID, machine.documentID != nil { needsResync = true }
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
@@ -175,8 +179,9 @@ final class KeyboardViewController: UIInputViewController {
     private func insert(_ transcript: String) {
         var text = TextInsertion.prepare(transcript, after: textDocumentProxy.documentContextBeforeInput, autoSpace: settings.autoSpace)
         if settings.enterAfterInsertion { text += "\n" }
+        let documentID = currentDocumentID
         textDocumentProxy.insertText(text)
-        undo.record(text, in: currentDocumentID)
+        undo.record(text, in: documentID)
     }
 
     private func undoLastInsertion() {

@@ -124,6 +124,26 @@ import Testing
         #expect(machine.state == .error(message: KeyboardDictationMessages.hostStopped))
     }
 
+    @Test func resultArrivingAfterTheHostWentSilentIsNeverInsertedLater() {
+        var machine = connected()
+        _ = machine.handle(.micTapped(newRequestID: UUID(), at: at(4)))
+        #expect(machine.handle(.tick(at: at(5), hostAlive: false)) == [.recordOrigin(.abandoned(id))])
+        #expect(machine.state == .error(message: KeyboardDictationMessages.hostStopped))
+        let result = DictationResult.success(id, text: "stare", at: at(6))
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        _ = machine.handle(.errorDismissed)
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    @Test func recordingIsAdoptedAgainWhenTheHostRecovers() {
+        var machine = connected()
+        _ = machine.handle(.tick(at: at(5), hostAlive: false))
+        _ = machine.handle(.errorDismissed)
+        _ = machine.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(6)))
+        #expect(machine.state.requestID == id)
+    }
+
     @Test func sessionEndingMidRecordingShowsError() {
         var machine = connected()
         _ = machine.handle(.snapshotChanged(snapshot(.inactive, nil), hostAlive: true, at: at(5)))
