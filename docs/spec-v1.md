@@ -100,7 +100,7 @@ request except for the last failed take kept for retry, deleted on success or af
 
 ## 6. Secrets
 
-API keys live only in the shared Keychain access group (`kSecAttrAccessibleAfterFirstUnlock`),
+API keys live only in the shared Keychain access group (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`),
 never in UserDefaults, the App Group files, logs, crash reports or analytics. The keyboard does not
 need the keys. Logging uses `os.Logger` with `privacy: .private` for any user text.
 

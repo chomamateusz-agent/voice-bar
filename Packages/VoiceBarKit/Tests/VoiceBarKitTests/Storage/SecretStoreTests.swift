@@ -29,8 +29,13 @@ struct SecretStoreTests {
         let update = KeychainQueries.update(key: "test-value")
         #expect(update.count == 2)
         #expect(update[kSecValueData as String] as? Data == Data("test-value".utf8))
-        #expect(update[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlock as String)
+        #expect(update[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
         #expect(update[kSecAttrAccount as String] == nil)
+
+        let presence = KeychainQueries.presence(provider: .groq, service: service, accessGroup: accessGroup)
+        #expect(presence[kSecMatchLimit as String] as? String == kSecMatchLimitOne as String)
+        #expect(presence[kSecReturnData as String] == nil)
+        #expect(presence.count == delete.count + 1)
 
         let add = KeychainQueries.add(provider: .groq, key: "test-value", service: service, accessGroup: accessGroup)
         #expect(add.count == delete.count + update.count)
@@ -71,6 +76,17 @@ struct SecretStoreTests {
         }
         for provider in ProviderID.allCases {
             #expect(try store.apiKey(for: provider) == "value-99")
+        }
+    }
+
+    @Test func presenceDistinguishesLockedKeychainFromMissingKey() throws {
+        #expect(try KeychainQueries.isPresent(status: errSecSuccess))
+        #expect(try !KeychainQueries.isPresent(status: errSecItemNotFound))
+        #expect(throws: SecretStoreError(status: errSecInteractionNotAllowed)) {
+            try KeychainQueries.isPresent(status: errSecInteractionNotAllowed)
+        }
+        #expect(throws: SecretStoreError(status: errSecMissingEntitlement)) {
+            try KeychainQueries.isPresent(status: errSecMissingEntitlement)
         }
     }
 

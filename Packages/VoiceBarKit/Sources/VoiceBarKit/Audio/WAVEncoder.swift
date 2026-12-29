@@ -20,7 +20,7 @@ public enum WAVEncoder {
         append(UInt16(16), to: &result)
         result.append(contentsOf: "data".utf8)
         append(dataSize, to: &result)
-        for sample in samples { append(sample, to: &result) }
+        appendLittleEndian(samples, to: &result)
         return result
     }
 
@@ -32,6 +32,14 @@ public enum WAVEncoder {
         guard !value.isNaN else { return 0 }
         let clamped = min(1, max(-1, value))
         return Int16(clamped * (clamped < 0 ? 32_768 : 32_767))
+    }
+
+    private static func appendLittleEndian(_ samples: [Int16], to data: inout Data) {
+        #if _endian(little)
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        #else
+        samples.map(\.littleEndian).withUnsafeBytes { data.append(contentsOf: $0) }
+        #endif
     }
 
     private static func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {

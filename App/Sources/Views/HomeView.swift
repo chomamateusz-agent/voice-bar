@@ -104,6 +104,6 @@ struct HomeView: View {
     }
 
     private func refreshKeyStatus() {
-        hasAPIKey = coordinator.secrets.hasAPIKey(for: settings.transcriptionProvider)
+        hasAPIKey = (try? coordinator.secrets.hasAPIKey(for: settings.transcriptionProvider)) ?? true
     }
 }

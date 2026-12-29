@@ -14,6 +14,16 @@ struct FileStoreTests {
         )
     }
 
+    @Test func historyAndFailedTakeDirectoriesAreExcludedFromBackup() throws {
+        let history = temporaryDirectory()
+        let failedTake = temporaryDirectory()
+        _ = try HistoryStore(directory: history)
+        _ = try FailedTakeStore(directory: failedTake)
+        for directory in [history, failedTake] {
+            #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        }
+    }
+
     @Test func historyCapsAtFiftyOrdersByDateAndPersists() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

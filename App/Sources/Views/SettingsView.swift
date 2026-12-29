@@ -180,7 +180,7 @@ private struct APIKeyRow: View {
     }
 
     private func refreshKeyStatus() {
-        hasStoredKey = coordinator.secrets.hasAPIKey(for: provider)
+        hasStoredKey = (try? coordinator.secrets.hasAPIKey(for: provider)) ?? hasStoredKey
     }
 
     private func saveKey() {

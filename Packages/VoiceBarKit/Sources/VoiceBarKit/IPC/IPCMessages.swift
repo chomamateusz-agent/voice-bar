@@ -112,6 +112,27 @@ public struct DictationResult: Codable, Equatable, Sendable {
     }
 }
 
+public struct DictationOrigin: Codable, Equatable, Sendable {
+    public let requestID: UUID
+    public let documentID: UUID?
+    public let isAbandoned: Bool
+
+    public init(requestID: UUID, documentID: UUID?, isAbandoned: Bool = false) {
+        self.requestID = requestID
+        self.documentID = documentID
+        self.isAbandoned = isAbandoned
+    }
+
+    public static func abandoned(_ requestID: UUID) -> DictationOrigin {
+        DictationOrigin(requestID: requestID, documentID: nil, isAbandoned: true)
+    }
+
+    public func permits(_ requestID: UUID, in documentID: UUID?) -> Bool {
+        guard self.requestID == requestID, !isAbandoned, let origin = self.documentID, let documentID else { return false }
+        return origin == documentID
+    }
+}
+
 public struct KeyboardStatus: Codable, Equatable, Sendable {
     public let hasFullAccess: Bool
     public let lastSeen: Date
