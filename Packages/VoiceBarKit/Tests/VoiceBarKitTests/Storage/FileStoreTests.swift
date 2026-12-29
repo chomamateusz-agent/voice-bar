@@ -97,15 +97,43 @@ struct FileStoreTests {
         let replacement = FailedTake(audio: Data([4, 5]), metadata: second)
         try store.save(audio: replacement.audio, metadata: second)
         #expect(try FailedTakeStore(directory: directory).latest(now: now) == replacement)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 1)
+        #expect(try store.latestMetadata(now: now) == second)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 2)
         #expect(try store.latest(now: second.createdAt.addingTimeInterval(86_400)) == replacement)
         #expect(try store.latest(now: second.createdAt.addingTimeInterval(86_401)) == nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
         #expect(try store.latest(now: now) == nil)
         try store.save(audio: Data([6]), metadata: first)
+        #expect(try store.latest(now: now)?.audio == Data([6]))
         try store.clear()
         #expect(try store.latest(now: now) == nil)
         try store.clear()
+    }
+
+    @Test func olderTakeFinishingLateNeverReplacesANewerOne() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FailedTakeStore(directory: directory)
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func metadata(_ createdAt: Date) -> FailedTakeMetadata {
+            FailedTakeMetadata(
+                requestID: UUID(), createdAt: createdAt, provider: .groq, model: "whisper-large-v3",
+                language: .polish, duration: 1
+            )
+        }
+        let newer = metadata(now)
+        try store.save(audio: Data([2]), metadata: newer)
+        try store.save(audio: Data([1]), metadata: metadata(now.addingTimeInterval(-5)))
+        #expect(try store.latest(now: now) == FailedTake(audio: Data([2]), metadata: newer))
+    }
+
+    @Test func audioLeftWithoutMetadataIsRemoved() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FailedTakeStore(directory: directory)
+        try Data([1]).write(to: directory.appending(path: "\(UUID().uuidString).wav"))
+        #expect(try store.latestMetadata() == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
     @Test func clearingRetriedTakeKeepsNewerFailure() throws {

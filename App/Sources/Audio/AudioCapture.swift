@@ -20,7 +20,7 @@ enum AudioCaptureError: Error, Equatable {
         }
     }
 
-    static let interruptedWithSavedTake = "Nagrywanie przerwane. Fragment jest w Historii aplikacji."
+    static let interruptedWithTake = "Nagrywanie przerwane. Sprawdź Historię VoiceBar."
 }
 
 final class AudioCapture: @unchecked Sendable {
@@ -31,6 +31,7 @@ final class AudioCapture: @unchecked Sendable {
     private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: AudioCapture.sampleRate, channels: 1, interleaved: true)!
     private let onLevel: @Sendable (Float) -> Void
     private var isRunning = false
+    private var isSessionActive = false
 
     init(onLevel: @escaping @Sendable (Float) -> Void) {
         self.onLevel = onLevel
@@ -57,6 +58,7 @@ final class AudioCapture: @unchecked Sendable {
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
             try session.setPreferredSampleRate(Self.sampleRate)
             try session.setActive(true)
+            isSessionActive = true
         } catch {
             throw .engineFailed(error.localizedDescription)
         }
@@ -87,8 +89,9 @@ final class AudioCapture: @unchecked Sendable {
 
     func stop() {
         take.reset()
-        guard isRunning else { return }
-        stopEngine()
+        if isRunning { stopEngine() }
+        guard isSessionActive else { return }
+        isSessionActive = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

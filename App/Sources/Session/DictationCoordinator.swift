@@ -16,6 +16,7 @@ final class DictationCoordinator {
     private(set) var state: SessionState = .inactive
     private(set) var level: Float = 0
     private(set) var lastResult: DictationResult?
+    private(set) var failedTakeRevision = 0
 
     let settingsStore: SettingsStore
     let secrets: any SecretStore
@@ -32,6 +33,7 @@ final class DictationCoordinator {
     @ObservationIgnored private var transcriptionTask: Task<Void, Never>?
     @ObservationIgnored private var takeLimitTask: Task<Void, Never>?
     @ObservationIgnored private var audioObservers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var isInterrupted = false
     @ObservationIgnored private var lastLevelPublish = Date.distantPast
     @ObservationIgnored private var commandGate = CommandGate()
 
@@ -65,6 +67,7 @@ final class DictationCoordinator {
 
     func appDidBecomeActive() {
         liveActivity.update(with: machine.snapshot)
+        purgeExpiredFailedTake()
     }
 
     func startSession() {
@@ -192,6 +195,7 @@ final class DictationCoordinator {
         self.capture = capture
         do {
             try capture.start()
+            isInterrupted = false
             return true
         } catch {
             send(.recordingFailed(message: error.userMessage, at: .now))
@@ -223,7 +227,7 @@ final class DictationCoordinator {
                 MainActor.assumeIsolated { self?.audioInterrupted(began: began) }
             },
             center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.restartAudio(discardingEngine: false) }
+                MainActor.assumeIsolated { self?.audioConfigurationChanged() }
             },
             center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.restartAudio(discardingEngine: true) }
@@ -231,7 +235,13 @@ final class DictationCoordinator {
         ]
     }
 
+    private func audioConfigurationChanged() {
+        guard !isInterrupted else { return }
+        restartAudio(discardingEngine: false)
+    }
+
     private func audioInterrupted(began: Bool) {
+        isInterrupted = began
         guard machine.isActive else { return }
         if began {
             failRecordingIfNeeded(.interrupted)
@@ -263,7 +273,7 @@ final class DictationCoordinator {
 
     private func reportCaptureFailure(_ error: AudioCaptureError) {
         let keepsTake = failedTakes != nil && (capture?.takeDuration ?? 0) >= Self.minimumTakeDuration
-        let message = keepsTake ? AudioCaptureError.interruptedWithSavedTake : error.userMessage
+        let message = keepsTake ? AudioCaptureError.interruptedWithTake : error.userMessage
         send(.recordingFailed(message: message, at: .now))
     }
 
@@ -283,7 +293,7 @@ final class DictationCoordinator {
 
     private func purgeExpiredFailedTake() {
         let failedTakes = failedTakes
-        Task { await Self.offMainActor { _ = try? failedTakes?.latest() } }
+        Task { await Self.offMainActor { _ = try? failedTakes?.latestMetadata() } }
     }
 
     private func tearDown() {
@@ -343,6 +353,7 @@ final class DictationCoordinator {
         let model = settings.transcriptionModel(for: provider)
         let secrets = secrets
         let failedTakes = failedTakes
+        let recordedAt = Date.now
         let backgroundTime = BackgroundTime(name: "transcribe-take")
         transcriptionTask = Task { [weak self] in
             defer { backgroundTime.end() }
@@ -352,7 +363,7 @@ final class DictationCoordinator {
             if case .failure(let error) = outcome, error != .cancelled {
                 let metadata = FailedTakeMetadata(
                     requestID: requestID,
-                    createdAt: .now,
+                    createdAt: recordedAt,
                     provider: provider,
                     model: model,
                     language: settings.language,
@@ -361,6 +372,7 @@ final class DictationCoordinator {
                 await Self.offMainActor { try? failedTakes?.save(audio: payload.data, metadata: metadata) }
                 guard !Task.isCancelled else { return }
             }
+            self?.failedTakeRevision += 1
             self?.finish(outcome, requestID: requestID, provider: provider, model: model, language: settings.language)
         }
     }
@@ -371,13 +383,14 @@ final class DictationCoordinator {
         let settings = settingsStore.load()
         let provider = settings.transcriptionProvider
         let model = settings.transcriptionModel(for: provider)
+        let recordedAt = Date.now
         let backgroundTime = BackgroundTime(name: "preserve-take")
         Task {
             await Self.offMainActor {
                 let payload = AudioPayload.wav(samples: samples, sampleRate: sampleRate)
                 let metadata = FailedTakeMetadata(
                     requestID: requestID,
-                    createdAt: .now,
+                    createdAt: recordedAt,
                     provider: provider,
                     model: model,
                     language: settings.language,
@@ -389,6 +402,7 @@ final class DictationCoordinator {
                     Self.logger.error("Preserving an interrupted take failed: \(error.localizedDescription, privacy: .public)")
                 }
             }
+            failedTakeRevision += 1
             backgroundTime.end()
         }
     }
@@ -410,9 +424,10 @@ final class DictationCoordinator {
         }
     }
 
-    func retryFailedTake(provider: ProviderID, model: String) async -> DictationOutcome {
+    func retryFailedTake(requestID: UUID, provider: ProviderID, model: String) async -> DictationOutcome {
         let failedTakes = failedTakes
-        guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }) else { return .failure(.audioUnavailable) }
+        guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }),
+              take.metadata.requestID == requestID else { return .failure(.audioUnavailable) }
         var settings = settingsStore.load()
         settings.language = take.metadata.language
         let payload = AudioPayload(data: take.audio, duration: take.metadata.duration)

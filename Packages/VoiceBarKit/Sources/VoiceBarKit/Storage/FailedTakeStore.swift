@@ -33,60 +33,86 @@ public struct FailedTake: Codable, Equatable, Sendable {
 }
 
 public final class FailedTakeStore: Sendable {
-    private let file: URL
+    private let directory: URL
+    private let metadataFile: URL
     private let lock = OSAllocatedUnfairLock()
 
     public init(directory: URL) throws {
         try FileManager.default.createBackupExcludedDirectory(at: directory)
-        file = directory.appending(path: "failed-take.json", directoryHint: .notDirectory)
+        self.directory = directory
+        metadataFile = directory.appending(path: "failed-take.json", directoryHint: .notDirectory)
     }
 
     public func save(audio: Data, metadata: FailedTakeMetadata) throws {
         try lock.withLock {
-            let data = try JSONEncoder().encode(FailedTake(audio: audio, metadata: metadata))
-            var options: Data.WritingOptions = [.atomic]
-            #if os(iOS)
-            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
-            #endif
-            try data.write(to: file, options: options)
+            if let stored = try? readMetadata(), stored.createdAt > metadata.createdAt { return }
+            let audioFile = audioFile(for: metadata)
+            try write(audio, to: audioFile)
+            try write(JSONEncoder().encode(metadata), to: metadataFile)
+            try removeFiles(except: [audioFile, metadataFile])
         }
+    }
+
+    public func latestMetadata(now: Date = Date()) throws -> FailedTakeMetadata? {
+        try lock.withLock { try currentMetadata(now: now) }
     }
 
     public func latest(now: Date = Date()) throws -> FailedTake? {
         try lock.withLock {
-            let data: Data
-            do {
-                data = try Data(contentsOf: file)
-            } catch CocoaError.fileReadNoSuchFile {
-                return nil
-            }
-            let take = try JSONDecoder().decode(FailedTake.self, from: data)
-            guard now.timeIntervalSince(take.metadata.createdAt) <= 24 * 60 * 60 else {
-                try removeFile()
-                return nil
-            }
-            return take
+            guard let metadata = try currentMetadata(now: now) else { return nil }
+            return FailedTake(audio: try Data(contentsOf: audioFile(for: metadata)), metadata: metadata)
         }
     }
 
     public func clear() throws {
-        try lock.withLock { try removeFile() }
+        try lock.withLock { try removeFiles() }
     }
 
     public func clear(requestID: UUID) throws {
         try lock.withLock {
-            guard let data = try? Data(contentsOf: file),
-                  let take = try? JSONDecoder().decode(FailedTake.self, from: data),
-                  take.metadata.requestID == requestID else { return }
-            try removeFile()
+            guard try readMetadata()?.requestID == requestID else { return }
+            try removeFiles()
         }
     }
 
-    private func removeFile() throws {
+    private func currentMetadata(now: Date) throws -> FailedTakeMetadata? {
+        guard let metadata = try readMetadata() else {
+            try removeFiles()
+            return nil
+        }
+        guard now.timeIntervalSince(metadata.createdAt) <= 24 * 60 * 60 else {
+            try removeFiles()
+            return nil
+        }
+        return metadata
+    }
+
+    private func readMetadata() throws -> FailedTakeMetadata? {
         do {
-            try FileManager.default.removeItem(at: file)
-        } catch CocoaError.fileNoSuchFile {
-            return
+            return try JSONDecoder().decode(FailedTakeMetadata.self, from: Data(contentsOf: metadataFile))
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    private func audioFile(for metadata: FailedTakeMetadata) -> URL {
+        directory.appending(path: "\(metadata.requestID.uuidString).wav", directoryHint: .notDirectory)
+    }
+
+    private func write(_ data: Data, to file: URL) throws {
+        var options: Data.WritingOptions = [.atomic]
+        #if os(iOS)
+        options.insert(.completeFileProtectionUntilFirstUserAuthentication)
+        #endif
+        try data.write(to: file, options: options)
+    }
+
+    private func removeFiles(except kept: [URL] = []) throws {
+        let names = Set(kept.map(\.lastPathComponent))
+        let manager = FileManager.default
+        for file in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        where !names.contains(file.lastPathComponent) {
+            try manager.removeItem(at: file)
         }
     }
 }

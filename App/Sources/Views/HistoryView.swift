@@ -7,7 +7,7 @@ struct HistoryView: View {
     @Environment(DictationCoordinator.self) private var coordinator
     @Environment(\.scenePhase) private var scenePhase
     @State private var entries: [HistoryEntry] = []
-    @State private var failedTake: FailedTake?
+    @State private var failedTake: FailedTakeMetadata?
     @State private var retrying = false
     @State private var retryText: String?
     @State private var retryError: String?
@@ -18,14 +18,16 @@ struct HistoryView: View {
         List {
             if let failedTake {
                 Section("Ostatnie nieudane nagranie") {
-                    Text("Czas nagrania: \(failedTake.metadata.duration.formatted(.number.precision(.fractionLength(1)))) s")
-                    Text("\(failedTake.metadata.provider.displayName) · \(failedTake.metadata.model)")
+                    Text("Czas nagrania: \(failedTake.duration.formatted(.number.precision(.fractionLength(1)))) s")
+                    Text("\(failedTake.provider.displayName) · \(failedTake.model)")
                         .foregroundStyle(.secondary)
                     Menu("Ponów z innym modelem", systemImage: "arrow.clockwise") {
                         ForEach(ProviderID.allCases) { provider in
                             Menu(provider.displayName) {
                                 ForEach(ModelCatalog.transcriptionModels(for: provider)) { model in
-                                    Button(model.displayName) { retry(provider: provider, model: model.id) }
+                                    Button(model.displayName) {
+                                        retry(failedTake, provider: provider, model: model.id)
+                                    }
                                 }
                             }
                         }
@@ -97,6 +99,7 @@ struct HistoryView: View {
         }
         .onAppear(perform: reload)
         .onChange(of: coordinator.lastResult) { _, _ in reload() }
+        .onChange(of: coordinator.failedTakeRevision) { _, _ in reload() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { reload() }
         }
@@ -116,7 +119,7 @@ struct HistoryView: View {
         }
         if let store = coordinator.failedTakes {
             do {
-                failedTake = try store.latest()
+                failedTake = try store.latestMetadata()
             } catch {
                 failedTake = nil
                 errors.append("Nie udało się odczytać ostatniego nagrania.")
@@ -142,9 +145,9 @@ struct HistoryView: View {
         }
     }
 
-    private func deleteFailedTake(_ take: FailedTake) {
+    private func deleteFailedTake(_ take: FailedTakeMetadata) {
         do {
-            try coordinator.failedTakes?.clear(requestID: take.metadata.requestID)
+            try coordinator.failedTakes?.clear(requestID: take.requestID)
             reload()
         } catch {
             reload()
@@ -166,13 +169,13 @@ struct HistoryView: View {
         }
     }
 
-    private func retry(provider: ProviderID, model: String) {
+    private func retry(_ take: FailedTakeMetadata, provider: ProviderID, model: String) {
         guard !retrying else { return }
         retrying = true
         retryText = nil
         retryError = nil
         Task {
-            let outcome = await coordinator.retryFailedTake(provider: provider, model: model)
+            let outcome = await coordinator.retryFailedTake(requestID: take.requestID, provider: provider, model: model)
             switch outcome {
             case .success(let text, _, _):
                 retryText = text
