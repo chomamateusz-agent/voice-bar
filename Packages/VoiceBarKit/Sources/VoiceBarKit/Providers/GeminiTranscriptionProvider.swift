@@ -39,7 +39,7 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
             data = try await http.sendExpectingSuccess(request, redacting: configuration.apiKey)
         } catch TranscriptionError.invalidRequest(let message)
             where requestBody.count > Self.documentedInlineRequestBytes
-            && message?.localizedCaseInsensitiveContains("API key") != true {
+            && Self.isSizeRefusal(message) {
             throw TranscriptionError.payloadTooLarge(.gemini)
         }
         guard let response = try? JSONDecoder().decode(TranscriptionResponse.self, from: data),
@@ -60,6 +60,11 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
         _ = try await http.sendExpectingSuccess(
             authorizedRequest(path: "models", method: "GET"), redacting: configuration.apiKey
         )
+    }
+
+    private static func isSizeRefusal(_ message: String?) -> Bool {
+        guard let message else { return true }
+        return ["size", "too large", "exceed"].contains { message.localizedCaseInsensitiveContains($0) }
     }
 
     private var isTranscriptionModel: Bool { configuration.model.hasPrefix("gemini-transcribe") }

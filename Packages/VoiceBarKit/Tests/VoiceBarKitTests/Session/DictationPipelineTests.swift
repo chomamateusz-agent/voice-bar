@@ -159,6 +159,26 @@ struct DictationPipelineTests {
         #expect(try takes.failed.latestMetadata() == earlier)
     }
 
+    @Test func dictationCancelledBeforeItStartsIsNeitherSavedNorSent() async throws {
+        let takes = try Takes()
+        defer { takes.remove() }
+        try await withStore { store in
+            let server = server()
+            let (gate, open) = AsyncStream.makeStream(of: Void.self)
+            let take = metadata()
+            let task = Task {
+                for await _ in gate {}
+                return try await run(take, takes, on: server, store)
+            }
+            task.cancel()
+            open.finish()
+            #expect(try await task.value == .failure(.cancelled))
+            #expect(server.requests.isEmpty)
+        }
+        #expect(try takes.inFlight.latest() == nil)
+        #expect(try takes.failed.latest() == nil)
+    }
+
     @Test func takeLeftByATerminatedAppIsRecoveredOnce() throws {
         let takes = try Takes()
         defer { takes.remove() }

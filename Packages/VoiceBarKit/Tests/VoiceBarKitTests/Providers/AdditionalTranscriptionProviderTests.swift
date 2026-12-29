@@ -145,9 +145,11 @@ struct GeminiTranscriptionProviderTests {
         }
         #expect(refusing.requests.count == 1)
 
-        let badKey = MockServer.replying(.json(400, #"{"error":{"message":"API key not valid."}}"#))
-        await #expect(throws: TranscriptionError.invalidRequest("API key not valid.")) {
-            try await makeProvider(.gemini, server: badKey).transcribe(audio: tenMinutes, language: .polish)
+        for message in ["API key not valid.", "models/x is not found"] {
+            let server = MockServer.replying(.json(400, #"{"error":{"message":"\#(message)"}}"#))
+            await #expect(throws: TranscriptionError.invalidRequest(message)) {
+                try await makeProvider(.gemini, server: server).transcribe(audio: tenMinutes, language: .polish)
+            }
         }
 
         let small = MockServer.replying(.json(400, #"{"error":{"message":"Bad audio."}}"#))

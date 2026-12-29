@@ -127,8 +127,8 @@ need the keys. Logging uses `os.Logger` with `privacy: .private` for any user te
 Live status checks (re-evaluated on `scenePhase` active) and direct links to iOS Settings via
 `UIApplication.openSettingsURLString`:
 
-1. Add the VoiceBar keyboard (detect through `UITextInputMode.activeInputModes` / the keyboard's
-   App Group heartbeat).
+1. Add the VoiceBar keyboard (confirmed only by the keyboard's own App Group status, which needs
+   Full Access; until then the step reads "Niepotwierdzone").
 2. Enable Full Access (the keyboard writes `hasFullAccess` into the App Group).
 3. Allow the microphone (`AVAudioApplication.requestRecordPermission`).
 4. Start the background session and dictate into a test field.

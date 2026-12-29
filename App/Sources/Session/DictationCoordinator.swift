@@ -27,6 +27,7 @@ final class DictationCoordinator {
     @ObservationIgnored private var heartbeatTask: Task<Void, Never>?
     @ObservationIgnored private var idleTask: Task<Void, Never>?
     @ObservationIgnored private var transcriptionTask: Task<Void, Never>?
+    @ObservationIgnored private var recoveryTask: Task<Void, Never>?
     @ObservationIgnored private var takeLimitTask: Task<Void, Never>?
     @ObservationIgnored private var audioObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var isInterrupted = false
@@ -295,7 +296,7 @@ final class DictationCoordinator {
 
     private func recoverInFlightTake() {
         guard let failedTakes, let inFlightTakes else { return purgeExpiredFailedTake() }
-        Task { [weak self] in
+        recoveryTask = Task { [weak self] in
             await Self.offMainActor {
                 try? failedTakes.recover(from: inFlightTakes)
                 _ = try? failedTakes.latestMetadata()
@@ -368,11 +369,13 @@ final class DictationCoordinator {
         let pipeline = pipeline
         let failedTakes = failedTakes
         let inFlightTakes = inFlightTakes
+        let recoveryTask = recoveryTask
         let recordedAt = Date.now
         let backgroundTime = BackgroundTime(name: "transcribe-take")
         transcriptionTask = Task { [weak self] in
             defer { backgroundTime.end() }
             let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
+            await recoveryTask?.value
             guard !Task.isCancelled else { return }
             let metadata = FailedTakeMetadata(
                 requestID: requestID,
@@ -386,7 +389,14 @@ final class DictationCoordinator {
                 payload: payload, metadata: metadata, settings: settings,
                 inFlight: inFlightTakes, failedTakes: failedTakes
             )
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                await Self.offMainActor {
+                    try? failedTakes?.clear(requestID: requestID)
+                    try? inFlightTakes?.clear(requestID: requestID)
+                }
+                self?.failedTakeRevision += 1
+                return
+            }
             self?.failedTakeRevision += 1
             self?.finish(outcome, requestID: requestID, provider: provider, model: model, language: settings.language)
         }

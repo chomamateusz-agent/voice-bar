@@ -19,6 +19,7 @@ public struct DictationPipeline: Sendable {
         self.session = session
     }
 
+    @concurrent
     public func run(
         payload: AudioPayload,
         metadata: FailedTakeMetadata,
@@ -26,17 +27,18 @@ public struct DictationPipeline: Sendable {
         inFlight: FailedTakeStore?,
         failedTakes: FailedTakeStore?
     ) async -> DictationOutcome {
+        guard !Task.isCancelled else { return .failure(.cancelled) }
         try? inFlight?.save(audio: payload.data, metadata: metadata)
         let outcome = await run(payload: payload, provider: metadata.provider, model: metadata.model, settings: settings)
+        var isSettled = true
         if case .failure(let error) = outcome, error != .cancelled, !Task.isCancelled {
-            do {
-                try failedTakes?.save(audio: payload.data, metadata: metadata)
-            } catch {
-                return outcome
-            }
+            isSettled = (try? failedTakes?.save(audio: payload.data, metadata: metadata)) != nil
         }
-        if Task.isCancelled { try? failedTakes?.clear(requestID: metadata.requestID) }
-        try? inFlight?.clear(requestID: metadata.requestID)
+        if Task.isCancelled {
+            try? failedTakes?.clear(requestID: metadata.requestID)
+            isSettled = true
+        }
+        if isSettled { try? inFlight?.clear(requestID: metadata.requestID) }
         return outcome
     }
 
