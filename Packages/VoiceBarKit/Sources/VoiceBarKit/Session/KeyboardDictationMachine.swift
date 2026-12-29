@@ -44,12 +44,15 @@ public struct KeyboardDictationMachine: Sendable {
     public static let ackTimeout: TimeInterval = 2
     public static let connectTimeout: TimeInterval = 15
     public static let silentHostTimeout: TimeInterval = 10
+    public static let documentTimeout: TimeInterval = 2
 
     public private(set) var state: KeyboardDictationState = .idle
     public private(set) var lastInsertedRequestID: UUID?
     public private(set) var abandonedRequestID: UUID?
     public var origin: DictationOrigin?
     public var documentID: UUID?
+    private var deferredResultID: UUID?
+    private var deferredSince: Date?
 
     public init(lastInsertedRequestID: UUID? = nil, origin: DictationOrigin? = nil, documentID: UUID? = nil) {
         self.lastInsertedRequestID = lastInsertedRequestID
@@ -74,8 +77,7 @@ public struct KeyboardDictationMachine: Sendable {
             return tick(at: now, hostAlive: hostAlive)
 
         case .snapshotChanged(let snapshot, let hostAlive, let now):
-            apply(snapshot, hostAlive: hostAlive, at: now)
-            return []
+            return apply(snapshot, hostAlive: hostAlive, at: now)
 
         case .resultArrived(let result):
             return deliver(result)
@@ -86,6 +88,7 @@ public struct KeyboardDictationMachine: Sendable {
     }
 
     private mutating func disappeared(at now: Date) -> [KeyboardDictationEffect] {
+        deferredSince = nil
         switch state {
         case .recording(let id, _):
             return abandon(id) + [.send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: now))]
@@ -98,6 +101,8 @@ public struct KeyboardDictationMachine: Sendable {
 
     private mutating func abandon(_ requestID: UUID) -> [KeyboardDictationEffect] {
         abandonedRequestID = requestID
+        deferredResultID = nil
+        deferredSince = nil
         state = .idle
         guard origin == nil || origin?.requestID == requestID else { return [] }
         let abandoned = DictationOrigin.abandoned(requestID)
@@ -105,12 +110,19 @@ public struct KeyboardDictationMachine: Sendable {
         return [.recordOrigin(abandoned)]
     }
 
+    private mutating func fail(_ requestID: UUID, message: String) -> [KeyboardDictationEffect] {
+        let effects = abandon(requestID)
+        state = .error(message: message)
+        return effects
+    }
+
     private func canAdopt(_ requestID: UUID) -> Bool {
         requestID != abandonedRequestID && origin?.permits(requestID, in: documentID) == true
     }
 
     public var awaitsDocumentID: Bool {
-        guard state == .idle, documentID == nil, let origin, origin.documentID != nil, !origin.isAbandoned else { return false }
+        guard state == .idle || deferredResultID != nil, documentID == nil,
+              let origin, origin.documentID != nil, !origin.isAbandoned else { return false }
         return origin.requestID != lastInsertedRequestID && origin.requestID != abandonedRequestID
     }
 
@@ -132,30 +144,42 @@ public struct KeyboardDictationMachine: Sendable {
     }
 
     private mutating func tick(at now: Date, hostAlive: Bool) -> [KeyboardDictationEffect] {
+        if let id = deferredResultID { return awaitDocument(for: id, at: now) }
         switch state {
         case .connecting(let id, let since, let opened):
             let waited = now.timeIntervalSince(since)
             if waited >= Self.connectTimeout {
-                state = .error(message: KeyboardDictationMessages.hostUnreachable)
-                return []
+                return fail(id, message: KeyboardDictationMessages.hostUnreachable)
+                    + [.send(KeyboardCommand(requestID: id, kind: .cancel, issuedAt: now))]
             }
             guard !opened, !hostAlive, waited >= Self.ackTimeout else { return [] }
             state = .connecting(requestID: id, since: since, openedHostApp: true)
             return [.openHostApp(requestID: id)]
-        case .recording:
-            if !hostAlive { state = .error(message: KeyboardDictationMessages.hostStopped) }
-            return []
+        case .recording(let id, _):
+            guard !hostAlive else { return [] }
+            return fail(id, message: KeyboardDictationMessages.hostStopped)
+                + [.send(KeyboardCommand(requestID: id, kind: .stop, issuedAt: now))]
         case .transcribing(let id, _):
             guard !hostAlive else { return [] }
-            let effects = abandon(id)
-            state = .error(message: KeyboardDictationMessages.hostStopped)
-            return effects
+            return fail(id, message: KeyboardDictationMessages.hostStopped)
         case .idle, .error:
             return []
         }
     }
 
-    private mutating func apply(_ snapshot: SessionSnapshot, hostAlive: Bool, at now: Date) {
+    private mutating func awaitDocument(for requestID: UUID, at now: Date) -> [KeyboardDictationEffect] {
+        guard documentID == nil else {
+            deferredResultID = nil
+            deferredSince = nil
+            return []
+        }
+        let since = deferredSince ?? now
+        deferredSince = since
+        guard now.timeIntervalSince(since) >= Self.documentTimeout else { return [] }
+        return fail(requestID, message: KeyboardDictationMessages.notInserted) + [.discardResult(requestID: requestID)]
+    }
+
+    private mutating func apply(_ snapshot: SessionSnapshot, hostAlive: Bool, at now: Date) -> [KeyboardDictationEffect] {
         let ownID = state.requestID
         let matches = snapshot.requestID != nil && snapshot.requestID == ownID
 
@@ -167,25 +191,27 @@ public struct KeyboardDictationMachine: Sendable {
             state = .transcribing(requestID: ownID!, since: now)
 
         case (.error, _) where matches:
-            state = .error(message: snapshot.errorMessage ?? KeyboardDictationMessages.hostStopped)
+            return fail(ownID!, message: snapshot.errorMessage ?? KeyboardDictationMessages.hostStopped)
 
-        case (.inactive, .recording), (.inactive, .transcribing):
-            state = .error(message: KeyboardDictationMessages.sessionEnded)
+        case (.inactive, .recording(let id, _)), (.inactive, .transcribing(let id, _)):
+            guard deferredResultID == nil else { return [] }
+            return fail(id, message: KeyboardDictationMessages.sessionEnded)
 
         case (.ready, .recording) where matches, (.ready, .transcribing) where matches:
             state = .idle
 
         case (.recording, .idle) where hostAlive:
-            guard let id = snapshot.requestID, canAdopt(id) else { return }
+            guard let id = snapshot.requestID, canAdopt(id) else { return [] }
             state = .recording(requestID: id, startedAt: snapshot.recordingStartedAt ?? now)
 
         case (.transcribing, .idle) where hostAlive:
-            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else { return }
+            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else { return [] }
             state = .transcribing(requestID: id, since: now)
 
         default:
             break
         }
+        return []
     }
 
     private mutating func deliver(_ result: DictationResult) -> [KeyboardDictationEffect] {
@@ -196,11 +222,15 @@ public struct KeyboardDictationMachine: Sendable {
             state = .error(message: message)
             return [consumed]
         }
-        guard origin?.permits(id, in: documentID) == true else {
-            let effects = abandon(id) + [consumed]
-            state = .error(message: KeyboardDictationMessages.notInserted)
-            return effects
+        if documentID == nil, let origin, origin.requestID == id, !origin.isAbandoned, origin.documentID != nil {
+            deferredResultID = id
+            return []
         }
+        guard origin?.permits(id, in: documentID) == true else {
+            return fail(id, message: KeyboardDictationMessages.notInserted) + [consumed]
+        }
+        deferredResultID = nil
+        deferredSince = nil
         state = .idle
         guard let text = result.text, !text.isEmpty else { return [consumed] }
         lastInsertedRequestID = id
