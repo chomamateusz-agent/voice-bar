@@ -234,13 +234,23 @@ final class RepeatingButton: UIButton {
         super.init(frame: .zero)
         self.configuration = configuration
         addAction(UIAction { [weak self] _ in self?.begin() }, for: .touchDown)
-        for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchCancel] {
+        for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel] {
             addAction(UIAction { [weak self] _ in self?.end() }, for: event)
         }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { end() }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onRepeat?()
+        return true
     }
 
     private func begin() {
@@ -313,6 +323,10 @@ final class BasicInputBarView: UIView {
         banner.alignment = .center
         banner.spacing = 8
 
+        for button in [globeButton, backspaceButton, returnButton] {
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
         spaceButton.setContentHuggingPriority(.defaultLow, for: .horizontal)
         backspaceButton.accessibilityLabel = "Usuń"
         let keys = UIStackView(arrangedSubviews: [globeButton, spaceButton, backspaceButton, returnButton])
