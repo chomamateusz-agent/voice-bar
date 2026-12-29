@@ -2,6 +2,58 @@
 
 Koordynator: wątek na `mac-pro-m1`. Wykonawca: `mac-mini-m6` (`environmentId 90f944a9-fbfb-4b44-89c6-c88bb8d3c418`).
 
+## STATUS (2026-12-29, po nocy)
+
+Nic nie scalono do `main` (`0916917`) i nic nie wysłano do TestFlight ani App Store.
+
+| PR | Baza | Co robi | Testy (`make test`) | Recenzje (Astra / Neon) |
+|---|---|---|---|---|
+| [#7](https://github.com/chomamateusz-agent/voice-bar/pull/7) `bb2a222` | `main` | poprawki P0/P1 przed TestFlight | 142 zielone, na M1 | Astra BLOCK, poprawki w #13 |
+| [#8](https://github.com/chomamateusz-agent/voice-bar/pull/8) `1003341` | `main` | podstawowe klawisze bez pełnego dostępu | 129 zielonych | Neon BLOCK, poprawki w #11 |
+| [#9](https://github.com/chomamateusz-agent/voice-bar/pull/9) `0a88b13` | #7 | zgoda na wysyłanie nagrań i tekstu, osobna dla każdego dostawcy | 148 zielonych | PASS / PASS |
+| [#11](https://github.com/chomamateusz-agent/voice-bar/pull/11) `70b234d` | #8 | układ klawiszy i kasowanie, które nie chciało się zatrzymać | 129 zielonych | PASS / PASS |
+| [#13](https://github.com/chomamateusz-agent/voice-bar/pull/13) `7e98497` | #7 | żaden wynik nie ginie po cichu i nie trafia do złego pola | 155 zielonych | PASS / PASS |
+| [#14](https://github.com/chomamateusz-agent/voice-bar/pull/14) `4ec2d5b` | #7 | przerwane nagranie zostaje w Historii | 148 zielonych | PASS / PASS |
+
+- Kod wszystkich sześciu PR-ów razem: 172 testy zielone (próbne scalenie na M6, nigdy nie wypchnięte).
+- Symulator: ekran zgody i podstawowa klawiatura na iPhonie SE bez pełnego dostępu działają.
+- `make test` pomija `VoiceBarUITests`. Aplikacja i klawiatura nie mają własnych testów jednostkowych; testowany jest pakiet `VoiceBarKit`.
+- CI na GitHubie: brakuje wolnych runnerów `xcode-27`, więc część jobów w #7 i #8 GitHub anulował po 15 minutach czekania (nie przez kod). Aktualny stan widać w PR-ach; anulowane joby trzeba ponowić.
+
+## CZEKA NA MATEUSZA
+
+### Scalanie
+1. Najpierw #7 i #8, zaraz po nich PR-y, które na nich stoją. Samych #7 i #8 nie wysyłać do TestFlight: recenzje znalazły w nich błędy, które naprawiają dopiero kolejne PR-y.
+
+### TestFlight (bez tego nie ma podpisanego builda)
+2. App Group `group.pl.coderoad.voicebar` w portalu Apple, przypisana do trzech App ID.
+3. Rekord aplikacji w App Store Connect, SKU `voicebar-001`. Potem agent na M1: profile, `make archive-check`, `make testflight`.
+
+### Decyzje przed App Store Review
+4. **Polityka prywatności:** potrzebny adres i treść. W aplikacji nie ma linku do własnej polityki (5.1.1(i)).
+5. **Mikrofon w tle:** silnik audio działa przez całą sesję w tle, a opis uprawnienia mówi „tylko podczas dyktowania”. Zmienić opis albo zatrzymywać silnik między dyktowaniami (2.5.4, 2.5.14).
+6. **Otwieranie aplikacji z klawiatury:** działa przez nieoficjalne obejście (4.4.1, 2.5.1). Ryzyko odrzucenia: zostawić czy zastąpić instrukcją dla użytkownika.
+7. **Brak liter i cyfr na klawiaturze:** możliwy zarzut z 4.4.1. Zostawić czy dodać prosty układ.
+8. **Deklaracja danych:** `NSPrivacyCollectedDataTypes` jest puste, a nagrania trafiają do dostawcy. Ustalić, czy deklarować Audio Data.
+9. **Treść zgody z #9** i deklaracja szyfrowania (`ITSAppUsesNonExemptEncryption: false`, dystrybucja we Francji).
+
+### Sprawdzić na iPhonie
+10. Dyktowanie z prawdziwym kluczem API, wstawienie tekstu i cofnięcie.
+11. Powrót z aplikacji do tego samego pola oraz zmiana pola w trakcie (np. Temat i Treść w Mailu).
+12. Telefon, Siri i zmiana słuchawek w trakcie nagrywania: nagranie ma zostać w Historii i dać się ponowić. Także nowe nagranie, gdy przerwanie jeszcze trwa. M6 nie ma mikrofonu, a tej ścieżki nie obejmuje żaden test.
+13. „Otwórz VoiceBar” bez pełnego dostępu. Recenzja podejrzewa, że przycisk nie zadziała.
+14. VoiceOver i duża czcionka w Ustawieniach oraz na klawiaturze.
+
+### Znane ograniczenia (agent może wziąć bez decyzji)
+- Przycisk „Nagraj”: niewidoczna ikona, prawdopodobnie niebieska na niebieskim (`App/Sources/Views/HomeView.swift:32`), błąd jest też na `main`.
+- Nagranie trafia na dysk dopiero po błędzie lub przerwaniu, więc awaria aplikacji w trakcie wysyłania je traci.
+- Gemini: limit 20 MB na żądanie, czyli ok. 7,5 min nagrania przy limicie 10 min.
+- Live Activity: możliwe nieaktualne lub podwójne wpisy.
+- `AppleKeyboards` czytane z `UserDefaults` to nieudokumentowany klucz (`App/Sources/Views/OnboardingView.swift:129`).
+- Manifest prywatności widżetu deklaruje `UserDefaults` na wyrost.
+- Odtworzona klawiatura, która nigdy nie pozna identyfikatora pola, nie pokazuje komunikatu o czekającym wyniku. Udany tekst jest w Historii.
+- iPad: aplikacja jest tylko na iPhone'a, tryb zgodności nie był sprawdzany.
+
 ## Owner facts
 
 - Klasa SIL-1 (lokalna aplikacja iOS, klucze API użytkownika w Keychain, bez backendu).
