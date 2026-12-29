@@ -17,6 +17,7 @@ struct SettingsTests {
         #expect(!settings.enterAfterInsertion)
         #expect(settings.idleTimeout == .fiveMinutes)
         #expect(!settings.onboardingCompleted)
+        #expect(ProviderID.allCases.allSatisfy { !settings.allowsSharing(with: $0) })
         #expect(KeyboardHeight.compact.pointHeight == 80)
         #expect(KeyboardHeight.normal.pointHeight == 100)
         #expect(IdleTimeout.allCases.map(\.timeInterval) == [60, 300, 900, 1_800])
@@ -75,6 +76,7 @@ struct SettingsTests {
         settings.enterAfterInsertion = true
         settings.idleTimeout = .thirtyMinutes
         settings.onboardingCompleted = true
+        settings.sharingConsents = [.groq, .gemini]
         store.save(settings)
         #expect(store.load() == settings)
         #expect(SettingsStore(defaults: defaults).load() == settings)
@@ -87,6 +89,23 @@ struct SettingsTests {
         #expect(domain[key] is Data)
         defaults.set(Data("not json".utf8), forKey: key)
         #expect(store.load() == AppSettings())
+    }
+
+    @Test func sharingConsentIsPerProviderAndRevocable() throws {
+        var settings = AppSettings()
+        settings.setSharing(true, with: .openAI)
+        settings.setSharing(true, with: .groq)
+        #expect(settings.sharingConsents == [.openAI, .groq])
+        settings.setSharing(false, with: .openAI)
+        #expect(!settings.allowsSharing(with: .openAI))
+        #expect(settings.allowsSharing(with: .groq))
+        #expect(!settings.allowsSharing(with: .elevenLabs))
+
+        let decoder = JSONDecoder()
+        let data = Data(#"{"sharingConsents":["groq","future"]}"#.utf8)
+        #expect(try decoder.decode(AppSettings.self, from: data).sharingConsents == [.groq])
+        let malformed = Data(#"{"sharingConsents":true,"onboardingCompleted":true}"#.utf8)
+        #expect(try decoder.decode(AppSettings.self, from: malformed).sharingConsents.isEmpty)
     }
 
     @Test func updatesAreSerialized() async throws {

@@ -28,6 +28,16 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable, Identifiable {
         case .gemini: URL(string: "https://aistudio.google.com/apikey")!
         }
     }
+
+    public var privacyPolicyURL: URL {
+        switch self {
+        case .elevenLabs: URL(string: "https://elevenlabs.io/privacy-policy")!
+        case .openAI: URL(string: "https://openai.com/policies/privacy-policy/")!
+        case .groq: URL(string: "https://groq.com/privacy-policy")!
+        case .deepgram: URL(string: "https://deepgram.com/privacy")!
+        case .gemini: URL(string: "https://policies.google.com/privacy")!
+        }
+    }
 }
 
 public struct ModelInfo: Codable, Hashable, Sendable, Identifiable {

@@ -93,4 +93,27 @@ struct SecretStoreTests {
     @Test func errorsExposeOnlyStatus() {
         #expect(SecretStoreError(status: errSecAuthFailed).status == errSecAuthFailed)
     }
+
+    @Test func keyForSendingDataRequiresConsentForThatProvider() throws {
+        let store = InMemorySecretStore()
+        try store.setAPIKey("secret", for: .openAI)
+        try store.setAPIKey("other", for: .groq)
+        var settings = AppSettings()
+        #expect(throws: TranscriptionError.sharingNotAllowed(.openAI)) {
+            try store.apiKey(for: .openAI, consentedIn: settings)
+        }
+        settings.setSharing(true, with: .openAI)
+        #expect(try store.apiKey(for: .openAI, consentedIn: settings) == "secret")
+        #expect(throws: TranscriptionError.sharingNotAllowed(.groq)) {
+            try store.apiKey(for: .groq, consentedIn: settings)
+        }
+        settings.setSharing(true, with: .gemini)
+        #expect(throws: TranscriptionError.missingAPIKey(.gemini)) {
+            try store.apiKey(for: .gemini, consentedIn: settings)
+        }
+        settings.setSharing(false, with: .openAI)
+        #expect(throws: TranscriptionError.sharingNotAllowed(.openAI)) {
+            try store.apiKey(for: .openAI, consentedIn: settings)
+        }
+    }
 }

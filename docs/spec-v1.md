@@ -108,6 +108,8 @@ need the keys. Logging uses `os.Logger` with `privacy: .private` for any user te
 
 - Provider and model; language (default Polski `pl`, plus Auto-detect).
 - API key per provider, masked input, "Testuj połączenie" with a clear result.
+- Consent per provider, off by default: recordings and text are sent to a provider only after the
+  user allows it; revocable at any time (App Review 5.1.2(i)).
 - AI Enhancement on/off, provider/model.
 - Keyboard bar: height, haptics, auto space, Enter behaviour.
 - Background session idle timeout (1 / 5 / 15 / 30 min).

@@ -28,12 +28,12 @@ struct SettingsView: View {
 
             Section {
                 ForEach(ProviderID.allCases) { provider in
-                    APIKeyRow(provider: provider)
+                    APIKeyRow(provider: provider, sharingAllowed: sharing(with: provider))
                 }
             } header: {
-                Text("Klucze API")
+                Text("Dostawcy i klucze API")
             } footer: {
-                Text("Klucze są przechowywane wyłącznie w pęku kluczy. Zapisanie pustego pola usuwa klucz danego dostawcy.")
+                Text("Nagranie dyktowania trafia bezpośrednio z telefonu do dostawcy transkrypcji, a przy włączonym ulepszaniu tekst trafia też do dostawcy AI. Dane przetwarza dostawca na swoich zasadach. Bez zgody nagrania i tekst nie są wysyłane, a zgodę możesz w każdej chwili wycofać. Test połączenia wysyła dostawcy tylko klucz API. Klucze są przechowywane wyłącznie w pęku kluczy. Zapisanie pustego pola usuwa klucz danego dostawcy.")
             }
 
             Section("Ulepszanie tekstu przez AI") {
@@ -48,6 +48,9 @@ struct SettingsView: View {
                         ForEach(ModelCatalog.enhancementModels(for: settings.enhancementProvider)) { model in
                             Text(model.displayName).tag(model.id)
                         }
+                    }
+                    if !settings.allowsSharing(with: settings.enhancementProvider) {
+                        Label("Ulepszanie nie zadziała bez zgody na wysyłanie danych do \(settings.enhancementProvider.displayName).", systemImage: "exclamationmark.triangle")
                     }
                     Text("Poprawia interpunkcję i usuwa wypełniacze. W razie błędu zachowuje surową transkrypcję.")
                         .foregroundStyle(.secondary)
@@ -104,6 +107,16 @@ struct SettingsView: View {
         )
     }
 
+    private func sharing(with provider: ProviderID) -> Binding<Bool> {
+        Binding(
+            get: { settings.allowsSharing(with: provider) },
+            set: { allowed in
+                coordinator.settingsStore.update { $0.setSharing(allowed, with: provider) }
+                settings = coordinator.settingsStore.load()
+            }
+        )
+    }
+
     private var transcriptionModel: Binding<String> {
         Binding(
             get: { settings.transcriptionModel(for: settings.transcriptionProvider) },
@@ -132,6 +145,7 @@ private struct APIKeyRow: View {
     @Environment(DictationCoordinator.self) private var coordinator
     @Environment(\.scenePhase) private var scenePhase
     let provider: ProviderID
+    @Binding var sharingAllowed: Bool
     @State private var draft = ""
     @State private var hasStoredKey = false
     @State private var testing = false
@@ -144,6 +158,8 @@ private struct APIKeyRow: View {
             Text(provider.displayName).font(.headline)
             Label(hasStoredKey ? "Zapisany" : "Brak klucza", systemImage: hasStoredKey ? "checkmark.circle" : "key")
                 .foregroundStyle(hasStoredKey ? .green : .secondary)
+            Toggle("Zezwalam na wysyłanie moich nagrań i tekstu do \(provider.displayName)", isOn: $sharingAllowed)
+            Link("Zasady prywatności \(provider.displayName)", destination: provider.privacyPolicyURL)
             SecureField("Klucz API — \(provider.displayName)", text: $draft)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
