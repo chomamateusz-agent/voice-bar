@@ -21,7 +21,7 @@ struct HistoryView: View {
                     Text("Czas nagrania: \(failedTake.duration.formatted(.number.precision(.fractionLength(1)))) s")
                     Text("\(failedTake.provider.displayName) · \(failedTake.model)")
                         .foregroundStyle(.secondary)
-                    Menu("Ponów z innym modelem", systemImage: "arrow.clockwise") {
+                    Menu {
                         ForEach(ProviderID.allCases) { provider in
                             Menu(provider.displayName) {
                                 ForEach(ModelCatalog.transcriptionModels(for: provider)) { model in
@@ -31,9 +31,14 @@ struct HistoryView: View {
                                 }
                             }
                         }
+                    } label: {
+                        Label("Ponów z innym modelem", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
                     .disabled(retrying)
                     Button("Usuń nagranie", systemImage: "trash", role: .destructive) { deleteFailedTake(failedTake) }
+                        .listItemTint(.red)
                         .disabled(retrying)
                 }
             }
