@@ -81,8 +81,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     func restart() throws(AudioCaptureError) {
-        guard isRunning else { return }
-        stopEngine()
+        if isRunning { stopEngine() }
         try start()
     }
 

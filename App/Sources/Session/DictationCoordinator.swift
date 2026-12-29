@@ -252,12 +252,16 @@ final class DictationCoordinator {
         do {
             try capture?.restart()
         } catch {
-            failRecordingIfNeeded(error)
+            reportCaptureFailure(error)
         }
     }
 
     private func failRecordingIfNeeded(_ error: AudioCaptureError) {
         guard case .recording = machine.state else { return }
+        reportCaptureFailure(error)
+    }
+
+    private func reportCaptureFailure(_ error: AudioCaptureError) {
         let keepsTake = failedTakes != nil && (capture?.takeDuration ?? 0) >= Self.minimumTakeDuration
         let message = keepsTake ? AudioCaptureError.interruptedWithSavedTake : error.userMessage
         send(.recordingFailed(message: message, at: .now))
