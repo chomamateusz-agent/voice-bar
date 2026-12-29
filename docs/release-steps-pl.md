@@ -73,6 +73,9 @@ Do wewnętrznego TestFlight **nie są potrzebne** zrzuty ekranu, Polityka Prywat
   3. Połączenie telefoniczne, Siri i przełączenie słuchawek w trakcie nagrywania — czy przerwane nagranie trafia do Historii i daje się ponowić (również start nowego nagrania podczas przerwania).
   4. Przycisk „Otwórz VoiceBar” bez włączonego Pełnego dostępu.
   5. VoiceOver i duża czcionka w Ustawieniach oraz na klawiaturze.
+  6. Zamknięcie aplikacji w trakcie wysyłania: po ponownym otwarciu nagranie ma być w Historii.
+  7. Live Activity: jeden wpis, właściwy stan, otwieranie aplikacji po dotknięciu.
+  8. Onboarding: kroki 1–2 zmieniają się na „Gotowe” po włączeniu klawiatury i pełnego dostępu.
 - **Jak poznać, że zadziałało:** Dyktowanie działa stabilnie w realnych aplikacjach, przerwane nagranie nie ginie, a lista ewentualnych poprawek przed App Store jest zamknięta.
 
 ---
