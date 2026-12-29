@@ -150,7 +150,7 @@ import Testing
 
     @Test func recordingFailureOutsideARecordingNeverPreservesAudio() {
         var ready = activeMachine()
-        #expect(!ready.handle(.recordingFailed(message: "Mikrofon", at: t0)).contains(.preserveCapture(requestID: id)))
+        #expect(ready.handle(.recordingFailed(message: "Mikrofon", at: t0)) == [.scheduleIdleTimer(deadline: t0.addingTimeInterval(300))])
 
         var transcribing = activeMachine()
         _ = transcribing.handle(command(.start))

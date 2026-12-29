@@ -103,6 +103,8 @@ final class AudioCapture: @unchecked Sendable {
 
     var running: Bool { isRunning && engine.isRunning }
 
+    var isStarted: Bool { isRunning }
+
     var isCapturing: Bool { take.isCapturing }
 
     var takeDuration: TimeInterval { take.duration(sampleRate: Self.sampleRate) }

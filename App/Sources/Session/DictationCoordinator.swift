@@ -2,7 +2,6 @@ import AVFAudio
 import Foundation
 import Observation
 import os
-import UIKit
 import VoiceBarKit
 
 enum DictationOutcome: Sendable {
@@ -222,9 +221,9 @@ final class DictationCoordinator {
         let center = NotificationCenter.default
         audioObservers = [
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
-                let began = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
-                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
-                MainActor.assumeIsolated { self?.audioInterrupted(began: began) }
+                guard let type = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                    .flatMap(AVAudioSession.InterruptionType.init(rawValue:)) else { return }
+                MainActor.assumeIsolated { self?.audioInterrupted(began: type == .began) }
             },
             center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.audioConfigurationChanged() }
@@ -236,7 +235,7 @@ final class DictationCoordinator {
     }
 
     private func audioConfigurationChanged() {
-        guard !isInterrupted else { return }
+        guard !isInterrupted, capture?.isStarted == true else { return }
         restartAudio(discardingEngine: false)
     }
 
@@ -298,6 +297,7 @@ final class DictationCoordinator {
 
     private func tearDown() {
         cancelTakeLimit()
+        isInterrupted = false
         capture?.stop()
         level = 0
         heartbeatTask?.cancel()
@@ -425,6 +425,8 @@ final class DictationCoordinator {
     }
 
     func retryFailedTake(requestID: UUID, provider: ProviderID, model: String) async -> DictationOutcome {
+        let backgroundTime = BackgroundTime(name: "retry-take")
+        defer { backgroundTime.end() }
         let failedTakes = failedTakes
         guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }),
               take.metadata.requestID == requestID else { return .failure(.audioUnavailable) }
