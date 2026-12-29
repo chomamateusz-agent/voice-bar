@@ -47,7 +47,7 @@ public enum TranscriptionError: Error, Equatable, Sendable {
         case .sharingNotAllowed(let provider):
             "Brak zgody na wysyłanie danych do \(provider.displayName). Włącz ją w Ustawieniach."
         case .payloadTooLarge(let provider):
-            "Nagranie jest za długie dla \(provider.displayName) (limit żądania 20 MB). Zostało zapisane w Historii — ponów je u innego dostawcy."
+            "Nagranie za długie dla \(provider.displayName). Ponów je w Historii u innego dostawcy."
         case .unauthorized:
             "Klucz API został odrzucony. Sprawdź, czy jest poprawny i aktywny."
         case .rateLimited:

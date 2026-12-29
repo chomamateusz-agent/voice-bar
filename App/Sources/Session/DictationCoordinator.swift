@@ -16,6 +16,7 @@ final class DictationCoordinator {
     let secrets: any SecretStore
     let history: HistoryStore?
     let failedTakes: FailedTakeStore?
+    @ObservationIgnored private let inFlightTakes: FailedTakeStore?
 
     private let ipc: HostIPCServer?
     private let liveActivity = LiveActivityController()
@@ -49,13 +50,14 @@ final class DictationCoordinator {
             ?? URL.applicationSupportDirectory
         history = try? HistoryStore(directory: container.appending(path: "history", directoryHint: .isDirectory))
         failedTakes = try? FailedTakeStore(directory: URL.applicationSupportDirectory.appending(path: "failed-take", directoryHint: .isDirectory))
+        inFlightTakes = try? FailedTakeStore(directory: URL.applicationSupportDirectory.appending(path: "in-flight-take", directoryHint: .isDirectory))
         machine = SessionMachine(idleTimeout: settingsStore.load().idleTimeout.timeInterval)
         observation = DarwinNotifier.shared.observe([.start, .stop, .cancel]) { [weak self] _ in
             Task { @MainActor in self?.handlePendingCommand() }
         }
         try? ipc?.publish(SessionSnapshot.inactive(at: .now))
         liveActivity.endOrphanedActivities()
-        purgeExpiredFailedTake()
+        recoverInFlightTake()
         observeAudioSession()
     }
 
@@ -158,11 +160,9 @@ final class DictationCoordinator {
             let samples = capture?.finishTake() ?? []
             level = 0
             preserve(samples: samples, requestID: requestID)
-        case .cancelTranscription(let requestID):
+        case .cancelTranscription:
             transcriptionTask?.cancel()
             transcriptionTask = nil
-            try? failedTakes?.cancel(requestID: requestID)
-            failedTakeRevision += 1
         case .publishResult(let result):
             lastResult = result
             do {
@@ -289,10 +289,20 @@ final class DictationCoordinator {
         takeLimitTask = nil
     }
 
+    private func recoverInFlightTake() {
+        guard let failedTakes, let inFlightTakes else { return purgeExpiredFailedTake() }
+        Task { [weak self] in
+            await Self.offMainActor {
+                try? failedTakes.recover(from: inFlightTakes)
+                _ = try? failedTakes.latestMetadata()
+            }
+            self?.failedTakeRevision += 1
+        }
+    }
+
     private func purgeExpiredFailedTake() {
         let failedTakes = failedTakes
-        let activeRequestID = state.activeTranscriptionRequestID
-        Task { await Self.offMainActor { _ = try? failedTakes?.latestMetadata(excluding: activeRequestID) } }
+        Task { await Self.offMainActor { _ = try? failedTakes?.latestMetadata() } }
     }
 
     private func tearDown() {
@@ -353,15 +363,13 @@ final class DictationCoordinator {
         let model = settings.transcriptionModel(for: provider)
         let pipeline = pipeline
         let failedTakes = failedTakes
+        let inFlightTakes = inFlightTakes
         let recordedAt = Date.now
         let backgroundTime = BackgroundTime(name: "transcribe-take")
         transcriptionTask = Task { [weak self] in
             defer { backgroundTime.end() }
             let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
-            guard !Task.isCancelled else {
-                await Self.offMainActor { try? failedTakes?.cancel(requestID: requestID) }
-                return
-            }
+            guard !Task.isCancelled else { return }
             let metadata = FailedTakeMetadata(
                 requestID: requestID,
                 createdAt: recordedAt,
@@ -371,12 +379,8 @@ final class DictationCoordinator {
                 duration: payload.duration
             )
             let outcome = await pipeline.run(
-                payload: payload,
-                metadata: metadata,
-                provider: provider,
-                model: model,
-                settings: settings,
-                failedTakes: failedTakes
+                payload: payload, metadata: metadata, settings: settings,
+                inFlight: inFlightTakes, failedTakes: failedTakes
             )
             guard !Task.isCancelled else { return }
             self?.failedTakeRevision += 1
@@ -435,8 +439,7 @@ final class DictationCoordinator {
         let backgroundTime = BackgroundTime(name: "retry-take")
         defer { backgroundTime.end() }
         let failedTakes = failedTakes
-        let activeRequestID = state.activeTranscriptionRequestID
-        guard let take = await Self.offMainActor({ (try? failedTakes?.latest(excluding: activeRequestID)) ?? nil }),
+        guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }),
               take.metadata.requestID == requestID else { return .failure(.audioUnavailable) }
         var settings = settingsStore.load()
         settings.language = take.metadata.language

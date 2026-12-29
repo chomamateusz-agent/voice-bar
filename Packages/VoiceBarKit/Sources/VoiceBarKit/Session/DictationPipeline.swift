@@ -22,28 +22,21 @@ public struct DictationPipeline: Sendable {
     public func run(
         payload: AudioPayload,
         metadata: FailedTakeMetadata,
-        provider: ProviderID,
-        model: String,
         settings: AppSettings,
+        inFlight: FailedTakeStore?,
         failedTakes: FailedTakeStore?
     ) async -> DictationOutcome {
-        guard !Task.isCancelled else {
-            try? failedTakes?.cancel(requestID: metadata.requestID)
-            return .failure(.cancelled)
+        try? inFlight?.save(audio: payload.data, metadata: metadata)
+        let outcome = await run(payload: payload, provider: metadata.provider, model: metadata.model, settings: settings)
+        if case .failure(let error) = outcome, error != .cancelled, !Task.isCancelled {
+            do {
+                try failedTakes?.save(audio: payload.data, metadata: metadata)
+            } catch {
+                return outcome
+            }
         }
-        try? failedTakes?.save(audio: payload.data, metadata: metadata)
-        if Task.isCancelled {
-            try? failedTakes?.cancel(requestID: metadata.requestID)
-            return .failure(.cancelled)
-        }
-        let outcome = await run(payload: payload, provider: provider, model: model, settings: settings)
-        if Task.isCancelled || outcome == .failure(.cancelled) {
-            try? failedTakes?.cancel(requestID: metadata.requestID)
-            return .failure(.cancelled)
-        }
-        if case .success = outcome {
-            try? failedTakes?.clear(requestID: metadata.requestID)
-        }
+        if Task.isCancelled { try? failedTakes?.clear(requestID: metadata.requestID) }
+        try? inFlight?.clear(requestID: metadata.requestID)
         return outcome
     }
 

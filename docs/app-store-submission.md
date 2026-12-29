@@ -436,7 +436,7 @@ Klawiatura VoiceBar prosi o „Pełny dostęp” wyłącznie po to, aby wymienia
 
 ## 5. Przechowywanie i usuwanie danych oraz wycofanie zgody
 - **Udane i anulowane nagrania audio:** zapisywane tymczasowo przed wysłaniem żądania i usuwane natychmiast po zakończeniu transkrypcji lub anulowaniu.
-- **Nieudane, przerwane lub niezakończone nagranie:** wyłącznie ostatnie takie nagranie pozostaje lokalnie na urządzeniu (katalog wykluczony z kopii zapasowych, ochrona plików iOS) i można je ponowić w zakładce Historia przez 24 godziny. Plik jest automatycznie usuwany po udanym ponowieniu, ręcznym usunięciu w zakładce Historia, zastąpieniu nowszym nagraniem lub przy pierwszym użyciu aplikacji po upływie 24 godzin.
+- **Nieudane, przerwane lub niezakończone nagranie:** wyłącznie ostatnie takie nagranie pozostaje lokalnie na urządzeniu (katalog wykluczony z kopii zapasowych, ochrona plików iOS) i można je ponowić w zakładce Historia przez 24 godziny. Plik jest automatycznie usuwany po udanym ponowieniu, ręcznym usunięciu w zakładce Historia, zastąpieniu nowszym nieudanym nagraniem lub przy pierwszym użyciu aplikacji po upływie 24 godzin.
 - **Usuwanie historii i kluczy:** pojedyncze wpisy lub całą Historię usuniesz w zakładce Historia; klucz API usuniesz w Ustawieniach, zapisując puste pole; odinstalowanie aplikacji usuwa historię, ustawienia i zachowane nagranie, ale iOS może pozostawić klucze API w pęku kluczy, dlatego przed odinstalowaniem usuń je w Ustawieniach.
 - **Wycofanie zgody:** zgodę dla dowolnego dostawcy możesz wycofać w każdej chwili przełącznikiem w Ustawieniach (natychmiast blokuje dalsze wysyłanie nagrań i tekstu do tego dostawcy), a dostęp do mikrofonu lub Pełny dostęp klawiatury — w Ustawieniach systemu iOS. W sprawach danych przetworzonych już przez wybranego dostawcę API realizuj prawa bezpośrednio u tego dostawcy.
 
@@ -477,7 +477,7 @@ VoiceBar Keyboard requests "Allow Full Access" solely to exchange local dictatio
 
 ## 5. Data Retention, Deletion, and Revoking Consent
 - **Successful and cancelled audio recordings:** cached temporarily on-device before sending and deleted immediately when transcription succeeds or is cancelled.
-- **Failed, interrupted, or crashed recordings:** only the single most recent such recording remains locally on-device (excluded from backups, iOS file protection enabled) and can be retried in History for 24 hours. It is deleted automatically upon a successful retry, manual deletion in History, replacement by a newer take, or the first time the app is used after 24 hours.
+- **Failed, interrupted, or crashed recordings:** only the single most recent such recording remains locally on-device (excluded from backups, iOS file protection enabled) and can be retried in History for 24 hours. It is deleted automatically upon a successful retry, manual deletion in History, replacement by a newer failed take, or the first time the app is used after 24 hours.
 - **Deleting local data:** delete individual items or clear all entries in the History tab; remove any API key in Settings by saving an empty field; uninstalling VoiceBar removes the history, settings, and any kept recording, but iOS may leave API keys in the Keychain, so remove them in Settings before uninstalling.
 - **Revoking consent:** turn off consent for any provider at any time in Settings to immediately stop sending audio and text to that provider, or revoke Microphone / Full Access in iOS Settings. To request deletion of data already processed by your chosen API provider, contact that provider directly.
 

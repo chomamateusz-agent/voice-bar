@@ -96,13 +96,14 @@ Groq, Gemini) with a Polish clean-up prompt (punctuation, casing, filler words; 
 meaning) and falls back to the raw transcript on error or timeout.
 
 Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers). A finished recording is written
-temporarily to the backup-excluded, file-protected local take store before the first provider
-request so a crash or termination during upload does not lose it, and is cleared by request ID as
-soon as transcription succeeds or is cancelled. Only the single latest failed, crashed or
-interrupted take (call, Siri, lost audio input) remains on disk for retry; it is hidden from
-History while still transcribing, and is deleted when its own retry succeeds, when the user removes
-it in History, when a newer take replaces it, or once it is 24 h old: expired audio is never
-offered for retry and is erased at the next launch, return to the foreground or session end.
+temporarily to a backup-excluded, file-protected in-flight store before the first provider request,
+so a crash or termination during upload does not lose it, and is erased as soon as the request
+succeeds or is cancelled. On failure it becomes the kept take; a take left in flight by a terminated
+app becomes the kept take at the next launch. Only the single latest failed or interrupted take
+(call, Siri, lost audio input) is kept for retry in History, and a successful dictation never removes
+it. It is deleted when its own retry succeeds, when the user removes it in History, when a newer
+failed take replaces it, or once it is 24 h old: expired audio is never offered for retry and is
+erased at the next launch, return to the foreground or session end.
 
 ## 6. Secrets
 

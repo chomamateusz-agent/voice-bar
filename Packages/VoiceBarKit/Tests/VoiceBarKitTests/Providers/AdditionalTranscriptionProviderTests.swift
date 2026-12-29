@@ -136,33 +136,31 @@ struct GeminiTranscriptionProviderTests {
         #expect(result == Transcript(text: "Tekst zastępczy"))
     }
 
-    @Test func tenMinuteRecordingExceedsInlineLimitAndFailsBeforeSending() async {
-        let server = MockServer.replying(.json(200, #"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#))
-        let tenMinuteWAV = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
+    @Test func refusedOversizedRecordingPointsToAnotherProvider() async {
+        let tenMinutes = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
+        let refusal = #"{"error":{"message":"Request payload size exceeds the limit: 20971520 bytes."}}"#
+        let refusing = MockServer.replying(.json(400, refusal))
         await #expect(throws: TranscriptionError.payloadTooLarge(.gemini)) {
-            try await makeProvider(.gemini, server: server).transcribe(audio: tenMinuteWAV, language: .polish)
+            try await makeProvider(.gemini, server: refusing).transcribe(audio: tenMinutes, language: .polish)
         }
-        #expect(server.requests.isEmpty)
-        let message = TranscriptionError.payloadTooLarge(.gemini).userMessage
-        #expect(message.contains("Google Gemini"))
-        #expect(message.contains("20 MB"))
-        #expect(message.contains("Historii"))
+        #expect(refusing.requests.count == 1)
+
+        let badKey = MockServer.replying(.json(400, #"{"error":{"message":"API key not valid."}}"#))
+        await #expect(throws: TranscriptionError.invalidRequest("API key not valid.")) {
+            try await makeProvider(.gemini, server: badKey).transcribe(audio: tenMinutes, language: .polish)
+        }
+
+        let small = MockServer.replying(.json(400, #"{"error":{"message":"Bad audio."}}"#))
+        await #expect(throws: TranscriptionError.invalidRequest("Bad audio.")) {
+            try await makeProvider(.gemini, server: small).transcribe(audio: sampleAudio, language: .polish)
+        }
     }
 
-    @Test func inlineLimitChecksTotalSerializedJSONSize() async throws {
+    @Test func longRecordingIsStillSentWhenTheServerAcceptsIt() async throws {
+        let tenMinutes = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
         let server = MockServer.replying(.json(200, #"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#))
-        let config = ProviderConfiguration(apiKey: "provider-test-key", model: "gemini-transcribe-1", session: server.session)
-        let tinyAudio = AudioPayload(data: Data(repeating: 1, count: 30), duration: 0.5)
-        let rejecting = GeminiTranscriptionProvider(configuration: config, maxInlineRequestBytes: 250)
-        await #expect(throws: TranscriptionError.payloadTooLarge(.gemini)) {
-            try await rejecting.transcribe(audio: tinyAudio, language: .polish)
-        }
-        #expect(server.requests.isEmpty)
-
-        let accepting = GeminiTranscriptionProvider(configuration: config, maxInlineRequestBytes: 1_000)
-        let transcript = try await accepting.transcribe(audio: tinyAudio, language: .polish)
-        #expect(transcript.text == "ok")
-        #expect(server.requests.count == 1)
+        let result = try await makeProvider(.gemini, server: server).transcribe(audio: tenMinutes, language: .polish)
+        #expect(result.text == "ok")
     }
 }
 

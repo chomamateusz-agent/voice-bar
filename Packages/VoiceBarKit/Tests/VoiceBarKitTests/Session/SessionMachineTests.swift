@@ -187,15 +187,4 @@ import Testing
         var inactive = SessionMachine(idleTimeout: 300)
         #expect(inactive.handle(.deactivate(at: t0)).isEmpty)
     }
-
-    @Test func activeTranscriptionRequestIDIsPresentOnlyWhileTranscribing() {
-        var machine = activeMachine()
-        #expect(machine.state.activeTranscriptionRequestID == nil)
-        _ = machine.handle(command(.start))
-        #expect(machine.state.activeTranscriptionRequestID == nil)
-        _ = machine.handle(command(.stop))
-        #expect(machine.state.activeTranscriptionRequestID == id)
-        _ = machine.handle(.transcriptionFailed(requestID: id, message: "Błąd", at: t0))
-        #expect(machine.state.activeTranscriptionRequestID == nil)
-    }
 }
