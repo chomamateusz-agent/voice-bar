@@ -135,6 +135,35 @@ struct GeminiTranscriptionProviderTests {
         let result = try await makeProvider(.gemini, server: server).transcribe(audio: sampleAudio, language: .auto)
         #expect(result == Transcript(text: "Tekst zastępczy"))
     }
+
+    @Test func tenMinuteRecordingExceedsInlineLimitAndFailsBeforeSending() async {
+        let server = MockServer.replying(.json(200, #"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#))
+        let tenMinuteWAV = AudioPayload(data: Data(repeating: 0, count: 44 + 10 * 60 * 16_000 * 2), duration: 600)
+        await #expect(throws: TranscriptionError.payloadTooLarge(.gemini)) {
+            try await makeProvider(.gemini, server: server).transcribe(audio: tenMinuteWAV, language: .polish)
+        }
+        #expect(server.requests.isEmpty)
+        let message = TranscriptionError.payloadTooLarge(.gemini).userMessage
+        #expect(message.contains("Google Gemini"))
+        #expect(message.contains("20 MB"))
+        #expect(message.contains("Historii"))
+    }
+
+    @Test func inlineLimitChecksTotalSerializedJSONSize() async throws {
+        let server = MockServer.replying(.json(200, #"{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"#))
+        let config = ProviderConfiguration(apiKey: "provider-test-key", model: "gemini-transcribe-1", session: server.session)
+        let tinyAudio = AudioPayload(data: Data(repeating: 1, count: 30), duration: 0.5)
+        let rejecting = GeminiTranscriptionProvider(configuration: config, maxInlineRequestBytes: 250)
+        await #expect(throws: TranscriptionError.payloadTooLarge(.gemini)) {
+            try await rejecting.transcribe(audio: tinyAudio, language: .polish)
+        }
+        #expect(server.requests.isEmpty)
+
+        let accepting = GeminiTranscriptionProvider(configuration: config, maxInlineRequestBytes: 1_000)
+        let transcript = try await accepting.transcribe(audio: tinyAudio, language: .polish)
+        #expect(transcript.text == "ok")
+        #expect(server.requests.count == 1)
+    }
 }
 
 struct TranscriptionProvidersTests {

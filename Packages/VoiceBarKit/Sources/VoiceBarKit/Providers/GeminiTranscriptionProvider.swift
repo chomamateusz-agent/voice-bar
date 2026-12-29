@@ -1,16 +1,32 @@
 import Foundation
 
 public struct GeminiTranscriptionProvider: TranscriptionProvider {
+    public static let maxInlineRequestBytes = 20_000_000
+
     public let id: ProviderID = .gemini
     private let configuration: ProviderConfiguration
     private let http: HTTPClient
+    private let maxInlineRequestBytes: Int
 
     public init(configuration: ProviderConfiguration) {
+        self.init(configuration: configuration, maxInlineRequestBytes: Self.maxInlineRequestBytes)
+    }
+
+    init(configuration: ProviderConfiguration, maxInlineRequestBytes: Int) {
         self.configuration = configuration
         self.http = HTTPClient(session: configuration.session, timeout: configuration.timeout)
+        self.maxInlineRequestBytes = maxInlineRequestBytes
+    }
+
+    public static func encodedBase64ByteCount(forRawByteCount rawBytes: Int) -> Int {
+        guard rawBytes > 0 else { return 0 }
+        return ((rawBytes + 2) / 3) * 4
     }
 
     public func transcribe(audio: AudioPayload, language: TranscriptionLanguage) async throws -> Transcript {
+        guard Self.encodedBase64ByteCount(forRawByteCount: audio.data.count) < maxInlineRequestBytes else {
+            throw TranscriptionError.payloadTooLarge(.gemini)
+        }
         var generationConfig: [String: Any] = ["temperature": 0]
         if isTranscriptionModel {
             generationConfig["audioTranscriptionConfig"] = ["languageCodes": language.isoCode.map { [$0] } ?? []]
@@ -27,9 +43,13 @@ public struct GeminiTranscriptionProvider: TranscriptionProvider {
             ]]],
             "generationConfig": generationConfig,
         ]
+        let requestBody = try JSONSerialization.data(withJSONObject: body)
+        guard requestBody.count <= maxInlineRequestBytes else {
+            throw TranscriptionError.payloadTooLarge(.gemini)
+        }
         var request = authorizedRequest(path: "models/\(configuration.model):generateContent", method: "POST")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.httpBody = requestBody
 
         let data = try await http.sendExpectingSuccess(request, redacting: configuration.apiKey)
         guard let response = try? JSONDecoder().decode(TranscriptionResponse.self, from: data),

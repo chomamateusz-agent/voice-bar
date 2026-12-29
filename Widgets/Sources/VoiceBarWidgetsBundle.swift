@@ -17,11 +17,13 @@ struct VoiceBarLiveActivity: Widget {
                 PhaseIcon(phase: context.state.phase)
                     .font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.state.phase.title)
+                    Text(context.isStale ? "Sesja wygasła" : context.state.phase.title)
                         .font(.headline)
-                    PhaseDetail(state: context.state)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !context.isStale {
+                        PhaseDetail(state: context.state)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
             }
@@ -35,18 +37,22 @@ struct VoiceBarLiveActivity: Widget {
                         .font(.title2)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.phase.title)
+                    Text(context.isStale ? "Sesja wygasła" : context.state.phase.title)
                         .font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    PhaseDetail(state: context.state)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !context.isStale {
+                        PhaseDetail(state: context.state)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } compactLeading: {
                 PhaseIcon(phase: context.state.phase)
             } compactTrailing: {
-                CompactTimer(state: context.state)
+                if !context.isStale {
+                    CompactTimer(state: context.state)
+                }
             } minimal: {
                 PhaseIcon(phase: context.state.phase)
             }

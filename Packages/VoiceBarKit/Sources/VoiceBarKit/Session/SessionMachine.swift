@@ -6,6 +6,11 @@ public enum SessionState: Equatable, Sendable {
     case recording(requestID: UUID, startedAt: Date)
     case transcribing(requestID: UUID)
     case error(requestID: UUID?, message: String, idleDeadline: Date)
+
+    public var activeTranscriptionRequestID: UUID? {
+        if case .transcribing(let requestID) = self { return requestID }
+        return nil
+    }
 }
 
 public enum SessionEvent: Equatable, Sendable {

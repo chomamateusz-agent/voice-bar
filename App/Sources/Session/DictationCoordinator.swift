@@ -158,9 +158,11 @@ final class DictationCoordinator {
             let samples = capture?.finishTake() ?? []
             level = 0
             preserve(samples: samples, requestID: requestID)
-        case .cancelTranscription:
+        case .cancelTranscription(let requestID):
             transcriptionTask?.cancel()
             transcriptionTask = nil
+            try? failedTakes?.cancel(requestID: requestID)
+            failedTakeRevision += 1
         case .publishResult(let result):
             lastResult = result
             do {
@@ -289,7 +291,8 @@ final class DictationCoordinator {
 
     private func purgeExpiredFailedTake() {
         let failedTakes = failedTakes
-        Task { await Self.offMainActor { _ = try? failedTakes?.latestMetadata() } }
+        let activeRequestID = state.activeTranscriptionRequestID
+        Task { await Self.offMainActor { _ = try? failedTakes?.latestMetadata(excluding: activeRequestID) } }
     }
 
     private func tearDown() {
@@ -355,23 +358,27 @@ final class DictationCoordinator {
         transcriptionTask = Task { [weak self] in
             defer { backgroundTime.end() }
             let payload = await Self.offMainActor { AudioPayload.wav(samples: samples, sampleRate: sampleRate) }
-            let outcome = await pipeline.run(payload: payload, provider: provider, model: model, settings: settings)
-            guard !Task.isCancelled else { return }
-            if case .failure(let error) = outcome, error != .cancelled {
-                let metadata = FailedTakeMetadata(
-                    requestID: requestID,
-                    createdAt: recordedAt,
-                    provider: provider,
-                    model: model,
-                    language: settings.language,
-                    duration: payload.duration
-                )
-                await Self.offMainActor { try? failedTakes?.save(audio: payload.data, metadata: metadata) }
-                guard !Task.isCancelled else {
-                    await Self.offMainActor { try? failedTakes?.clear(requestID: requestID) }
-                    return
-                }
+            guard !Task.isCancelled else {
+                await Self.offMainActor { try? failedTakes?.cancel(requestID: requestID) }
+                return
             }
+            let metadata = FailedTakeMetadata(
+                requestID: requestID,
+                createdAt: recordedAt,
+                provider: provider,
+                model: model,
+                language: settings.language,
+                duration: payload.duration
+            )
+            let outcome = await pipeline.run(
+                payload: payload,
+                metadata: metadata,
+                provider: provider,
+                model: model,
+                settings: settings,
+                failedTakes: failedTakes
+            )
+            guard !Task.isCancelled else { return }
             self?.failedTakeRevision += 1
             self?.finish(outcome, requestID: requestID, provider: provider, model: model, language: settings.language)
         }
@@ -428,7 +435,8 @@ final class DictationCoordinator {
         let backgroundTime = BackgroundTime(name: "retry-take")
         defer { backgroundTime.end() }
         let failedTakes = failedTakes
-        guard let take = await Self.offMainActor({ (try? failedTakes?.latest()) ?? nil }),
+        let activeRequestID = state.activeTranscriptionRequestID
+        guard let take = await Self.offMainActor({ (try? failedTakes?.latest(excluding: activeRequestID)) ?? nil }),
               take.metadata.requestID == requestID else { return .failure(.audioUnavailable) }
         var settings = settingsStore.load()
         settings.language = take.metadata.language

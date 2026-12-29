@@ -5,48 +5,82 @@ import VoiceBarKit
 
 @MainActor
 final class LiveActivityController {
-    nonisolated private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "live-activity")
-    private var activity: Activity<VoiceBarActivityAttributes>?
-    private var lastState: VoiceBarActivityAttributes.ContentState?
+    private let coordinator = LiveActivityCoordinator(backend: ActivityKitBackend())
 
     func update(with snapshot: SessionSnapshot) {
-        guard let state = Self.contentState(for: snapshot) else {
-            end()
-            return
-        }
-        let content = ActivityContent(state: state, staleDate: state.idleDeadline)
-
-        if let activity, activity.activityState == .active {
-            guard state != lastState else { return }
-            lastState = state
-            Task { await Self.updateActivity(id: activity.id, content: content) }
-            return
-        }
-        activity = nil
-        lastState = nil
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            Self.logger.notice("Live Activities are disabled for this app")
-            return
-        }
-        do {
-            activity = try Activity.request(attributes: VoiceBarActivityAttributes(), content: content, pushType: nil)
-            lastState = state
-        } catch {
-            Self.logger.error("Requesting Live Activity failed: \(String(describing: error), privacy: .public)")
-        }
+        coordinator.update(with: snapshot)
     }
 
     func end() {
-        lastState = nil
-        guard let activity else { return }
-        self.activity = nil
-        Task { await Self.endActivity(id: activity.id) }
+        coordinator.end()
     }
 
     func endOrphanedActivities() {
-        for orphan in Activity<VoiceBarActivityAttributes>.activities where orphan.id != activity?.id {
-            Task { await Self.endActivity(id: orphan.id) }
+        coordinator.endOrphanedActivities()
+    }
+}
+
+@MainActor
+private final class ActivityKitBackend: LiveActivityBackend {
+    nonisolated private static let logger = Logger(subsystem: AppIdentity.appBundleID, category: "live-activity")
+
+    var areActivitiesEnabled: Bool {
+        let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
+        if !enabled {
+            Self.logger.notice("Live Activities are disabled for this app")
         }
+        return enabled
+    }
+
+    func activeActivityIDs() -> [String] {
+        Activity<VoiceBarActivityAttributes>.activities
+            .filter {
+                switch $0.activityState {
+                case .ended, .dismissed: false
+                default: true
+                }
+            }
+            .map(\.id)
+    }
+
+    func request(content: LiveActivityPresentation) throws -> String {
+        do {
+            let activity = try Activity.request(
+                attributes: VoiceBarActivityAttributes(),
+                content: Self.activityContent(for: content),
+                pushType: nil
+            )
+            return activity.id
+        } catch {
+            Self.logger.error("Requesting Live Activity failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    func update(id: String, content: LiveActivityPresentation) async {
+        let activityContent = Self.activityContent(for: content)
+        await Self.updateActivity(id: id, content: activityContent)
+    }
+
+    func end(id: String) async {
+        await Self.endActivity(id: id)
+    }
+
+    private static func activityContent(
+        for presentation: LiveActivityPresentation
+    ) -> ActivityContent<VoiceBarActivityAttributes.ContentState> {
+        let phase: VoiceBarActivityAttributes.Phase = switch presentation.phase {
+        case .ready, .inactive: .ready
+        case .recording: .recording
+        case .transcribing: .transcribing
+        case .error: .error
+        }
+        let state = VoiceBarActivityAttributes.ContentState(
+            phase: phase,
+            idleDeadline: presentation.idleDeadline,
+            recordingStartedAt: presentation.recordingStartedAt
+        )
+        return ActivityContent(state: state, staleDate: presentation.staleDate)
     }
 
     nonisolated private static func updateActivity(
@@ -60,17 +94,5 @@ final class LiveActivityController {
     nonisolated private static func endActivity(id: String) async {
         guard let activity = Activity<VoiceBarActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
         await activity.end(nil, dismissalPolicy: .immediate)
-    }
-
-    static func contentState(for snapshot: SessionSnapshot) -> VoiceBarActivityAttributes.ContentState? {
-        let phase: VoiceBarActivityAttributes.Phase
-        switch snapshot.phase {
-        case .inactive: return nil
-        case .ready: phase = .ready
-        case .recording: phase = .recording
-        case .transcribing: phase = .transcribing
-        case .error: phase = .error
-        }
-        return .init(phase: phase, idleDeadline: snapshot.idleDeadline, recordingStartedAt: snapshot.recordingStartedAt)
     }
 }

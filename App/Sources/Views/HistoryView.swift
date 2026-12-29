@@ -98,6 +98,7 @@ struct HistoryView: View {
             Text("Wszystkie zapisane dyktowania zostaną usunięte z tego urządzenia.")
         }
         .onAppear(perform: reload)
+        .onChange(of: coordinator.state) { _, _ in reload() }
         .onChange(of: coordinator.lastResult) { _, _ in reload() }
         .onChange(of: coordinator.failedTakeRevision) { _, _ in reload() }
         .onChange(of: scenePhase) { _, phase in
@@ -119,7 +120,7 @@ struct HistoryView: View {
         }
         if let store = coordinator.failedTakes {
             do {
-                failedTake = try store.latestMetadata()
+                failedTake = try store.latestMetadata(excluding: coordinator.state.activeTranscriptionRequestID)
             } catch {
                 failedTake = nil
                 errors.append("Nie udało się odczytać ostatniego nagrania.")

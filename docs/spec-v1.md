@@ -95,11 +95,14 @@ Optional AI Enhancement step (off by default): sends the transcript to a chosen 
 Groq, Gemini) with a Polish clean-up prompt (punctuation, casing, filler words; never changes
 meaning) and falls back to the raw transcript on error or timeout.
 
-Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers); never persisted beyond the
-request except for the last failed or interrupted take (call, Siri, lost audio input) kept for retry.
-It is deleted when its own retry succeeds, when the user removes it in History, when a newer failed
-take replaces it, or once it is 24 h old: expired audio is never offered for retry and is erased at the
-next launch, return to the foreground or session end.
+Audio: record 16 kHz mono (AAC/m4a or WAV as each API prefers). A finished recording is written
+temporarily to the backup-excluded, file-protected local take store before the first provider
+request so a crash or termination during upload does not lose it, and is cleared by request ID as
+soon as transcription succeeds or is cancelled. Only the single latest failed, crashed or
+interrupted take (call, Siri, lost audio input) remains on disk for retry; it is hidden from
+History while still transcribing, and is deleted when its own retry succeeds, when the user removes
+it in History, when a newer take replaces it, or once it is 24 h old: expired audio is never
+offered for retry and is erased at the next launch, return to the foreground or session end.
 
 ## 6. Secrets
 

@@ -33,9 +33,14 @@ public struct FailedTake: Codable, Equatable, Sendable {
 }
 
 public final class FailedTakeStore: Sendable {
+    private struct State {
+        var cancelledRequestIDs: [UUID] = []
+    }
+
     private let directory: URL
     private let metadataFile: URL
-    private let lock = OSAllocatedUnfairLock()
+    private let lock = OSAllocatedUnfairLock(initialState: State())
+    private static let maxCancelledHistory = 64
 
     public init(directory: URL) throws {
         try FileManager.default.createBackupExcludedDirectory(at: directory)
@@ -44,7 +49,8 @@ public final class FailedTakeStore: Sendable {
     }
 
     public func save(audio: Data, metadata: FailedTakeMetadata) throws {
-        try lock.withLock {
+        try lock.withLock { state in
+            guard !state.cancelledRequestIDs.contains(metadata.requestID) else { return }
             if let stored = try? readMetadata(), stored.createdAt > metadata.createdAt { return }
             let audioFile = audioFile(for: metadata)
             try write(audio, to: audioFile)
@@ -53,23 +59,41 @@ public final class FailedTakeStore: Sendable {
         }
     }
 
-    public func latestMetadata(now: Date = Date()) throws -> FailedTakeMetadata? {
-        try lock.withLock { try currentMetadata(now: now) }
+    public func latestMetadata(now: Date = Date(), excluding excludedRequestID: UUID? = nil) throws -> FailedTakeMetadata? {
+        try lock.withLock { _ in
+            guard let metadata = try currentMetadata(now: now),
+                  metadata.requestID != excludedRequestID else { return nil }
+            return metadata
+        }
     }
 
-    public func latest(now: Date = Date()) throws -> FailedTake? {
-        try lock.withLock {
-            guard let metadata = try currentMetadata(now: now) else { return nil }
+    public func latest(now: Date = Date(), excluding excludedRequestID: UUID? = nil) throws -> FailedTake? {
+        try lock.withLock { _ in
+            guard let metadata = try currentMetadata(now: now),
+                  metadata.requestID != excludedRequestID else { return nil }
             return FailedTake(audio: try Data(contentsOf: audioFile(for: metadata)), metadata: metadata)
         }
     }
 
     public func clear() throws {
-        try lock.withLock { try removeFiles() }
+        try lock.withLock { _ in try removeFiles() }
     }
 
     public func clear(requestID: UUID) throws {
-        try lock.withLock {
+        try lock.withLock { _ in
+            guard try readMetadata()?.requestID == requestID else { return }
+            try removeFiles()
+        }
+    }
+
+    public func cancel(requestID: UUID) throws {
+        try lock.withLock { state in
+            if !state.cancelledRequestIDs.contains(requestID) {
+                state.cancelledRequestIDs.append(requestID)
+                if state.cancelledRequestIDs.count > Self.maxCancelledHistory {
+                    state.cancelledRequestIDs.removeFirst(state.cancelledRequestIDs.count - Self.maxCancelledHistory)
+                }
+            }
             guard try readMetadata()?.requestID == requestID else { return }
             try removeFiles()
         }
