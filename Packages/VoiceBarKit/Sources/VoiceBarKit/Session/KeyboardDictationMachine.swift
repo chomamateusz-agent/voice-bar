@@ -121,8 +121,8 @@ public struct KeyboardDictationMachine: Sendable {
     }
 
     public var awaitsDocumentID: Bool {
-        guard state == .idle || deferredResultID != nil, documentID == nil,
-              let origin, origin.documentID != nil, !origin.isAbandoned else { return false }
+        guard state == .idle || deferredResultID != nil,
+              let origin, let awaited = origin.documentID, awaited != documentID, !origin.isAbandoned else { return false }
         return origin.requestID != lastInsertedRequestID && origin.requestID != abandonedRequestID
     }
 

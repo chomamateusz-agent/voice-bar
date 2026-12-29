@@ -355,6 +355,20 @@ import Testing
         #expect(machine.state == .idle)
     }
 
+    @Test func pendingResultIsAwaitedUntilItsOwnDocumentReturns() {
+        for result in [DictationResult.success(id, text: "Tekst", at: at(2)), .failure(id, message: "Błąd", at: at(2))] {
+            var machine = recreatedWithoutDocument()
+            machine.documentID = otherDocument
+            #expect(machine.handle(.resultArrived(result)).isEmpty)
+            #expect(machine.awaitsDocumentID)
+
+            machine.documentID = document
+            #expect(!machine.awaitsDocumentID)
+            #expect(machine.handle(.resultArrived(result)).last == .discardResult(requestID: id))
+            #expect(machine.state == (result.errorMessage.map { KeyboardDictationState.error(message: $0) } ?? .idle))
+        }
+    }
+
     @Test func abandonedOrUnownedRequestsNeverWaitForADocument() {
         for origin in [.abandoned(id), DictationOrigin(requestID: id, documentID: nil), nil] as [DictationOrigin?] {
             var machine = KeyboardDictationMachine(origin: origin)

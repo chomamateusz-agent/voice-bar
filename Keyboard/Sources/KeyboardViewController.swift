@@ -143,8 +143,9 @@ final class KeyboardViewController: UIInputViewController {
     private func handle(_ event: KeyboardDictationEvent) {
         if let ipc { machine.origin = ipc.origin() }
         let awaitedDocumentID = machine.awaitsDocumentID
+        let previousDocumentID = machine.documentID
         machine.documentID = currentDocumentID
-        if awaitedDocumentID, machine.documentID != nil { needsResync = true }
+        if awaitedDocumentID, let documentID = machine.documentID, documentID != previousDocumentID { needsResync = true }
         let effects = machine.handle(event)
         for effect in effects { perform(effect) }
         render()
