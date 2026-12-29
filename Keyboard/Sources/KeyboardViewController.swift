@@ -133,7 +133,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func tick() {
         let now = Date.now
+        let awaitedDocumentID = machine.awaitsDocumentID
         handle(.tick(at: now, hostAlive: ipc?.isHostAlive(at: now) ?? false))
+        if awaitedDocumentID, machine.documentID != nil { received(.state) }
     }
 
     private func handle(_ event: KeyboardDictationEvent) {

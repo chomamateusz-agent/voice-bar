@@ -225,37 +225,51 @@ import Testing
         #expect(unknownCurrentDocument.state == .idle)
     }
 
+    func recreatedWithoutDocument() -> KeyboardDictationMachine {
+        KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: document))
+    }
+
     @Test(arguments: [SessionPhase.recording, .transcribing])
     func liveRequestIsAdoptedOnceTheDocumentBecomesKnown(phase: SessionPhase) {
-        var machine = KeyboardDictationMachine(origin: DictationOrigin(requestID: id, documentID: document))
+        var machine = recreatedWithoutDocument()
         _ = machine.handle(.snapshotChanged(snapshot(phase, id), hostAlive: true, at: at(1)))
-        _ = machine.handle(.tick(at: at(1.25), hostAlive: true))
         #expect(machine.state == .idle)
+        #expect(machine.awaitsDocumentID)
 
         machine.documentID = document
-        _ = machine.handle(.tick(at: at(1.5), hostAlive: false))
-        #expect(machine.state == .idle)
-        _ = machine.handle(.tick(at: at(1.75), hostAlive: true))
+        #expect(!machine.awaitsDocumentID)
+        _ = machine.handle(.snapshotChanged(snapshot(phase, id), hostAlive: true, at: at(1.25)))
         #expect(machine.state.requestID == id)
     }
 
-    @Test func deferredAdoptionStillFailsClosedForForeignDocumentsAndFinishedSessions() {
-        let origin = DictationOrigin(requestID: id, documentID: document)
-        var foreign = KeyboardDictationMachine(origin: origin)
-        _ = foreign.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
-        foreign.documentID = otherDocument
-        _ = foreign.handle(.tick(at: at(1.25), hostAlive: true))
-        #expect(foreign.state == .idle)
-        foreign.documentID = document
-        _ = foreign.handle(.tick(at: at(1.5), hostAlive: true))
-        #expect(foreign.state == .idle)
+    @Test func resultFinishedBeforeTheKeyboardReturnedIsInsertedOnce() {
+        var machine = recreatedWithoutDocument()
+        let result = DictationResult.success(id, text: "Tekst", at: at(2))
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        #expect(machine.awaitsDocumentID)
 
-        var finished = KeyboardDictationMachine(origin: origin)
-        _ = finished.handle(.snapshotChanged(snapshot(.recording, id), hostAlive: true, at: at(1)))
-        _ = finished.handle(.snapshotChanged(snapshot(.ready, nil), hostAlive: true, at: at(2)))
-        finished.documentID = document
-        _ = finished.handle(.tick(at: at(2.25), hostAlive: true))
-        #expect(finished.state == .idle)
+        machine.documentID = document
+        #expect(machine.handle(.resultArrived(result)) == [.insert(text: "Tekst", requestID: id), .discardResult(requestID: id)])
+        #expect(machine.state == .idle)
+        #expect(machine.handle(.resultArrived(result)).isEmpty)
+        machine.documentID = nil
+        #expect(!machine.awaitsDocumentID)
+    }
+
+    @Test func pendingResultIsLeftUntouchedInAForeignDocument() {
+        var machine = recreatedWithoutDocument()
+        machine.documentID = otherDocument
+        #expect(machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2)))).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    @Test func abandonedOrUnownedRequestsNeverWaitForADocument() {
+        for origin in [.abandoned(id), DictationOrigin(requestID: id, documentID: nil), nil] as [DictationOrigin?] {
+            var machine = KeyboardDictationMachine(origin: origin)
+            #expect(!machine.awaitsDocumentID)
+            machine.documentID = document
+            #expect(machine.handle(.resultArrived(.success(id, text: "prywatne", at: at(2)))).isEmpty)
+        }
     }
 
     @Test func resultForDocumentLeftMidTakeIsDiscardedNotInserted() {

@@ -37,7 +37,7 @@ public enum KeyboardDictationMessages {
     public static let hostUnreachable = "Nie udało się połączyć z aplikacją VoiceBar. Otwórz ją i spróbuj ponownie."
     public static let hostStopped = "Aplikacja VoiceBar przestała odpowiadać."
     public static let sessionEnded = "Sesja VoiceBar została zakończona."
-    public static let notInserted = "Nie wstawiono tekstu. Znajdziesz go w Historii VoiceBar."
+    public static let notInserted = "Nie wstawiono tekstu. Sprawdź Historię VoiceBar."
 }
 
 public struct KeyboardDictationMachine: Sendable {
@@ -50,7 +50,6 @@ public struct KeyboardDictationMachine: Sendable {
     public private(set) var abandonedRequestID: UUID?
     public var origin: DictationOrigin?
     public var documentID: UUID?
-    private var deferredSnapshot: SessionSnapshot?
 
     public init(lastInsertedRequestID: UUID? = nil, origin: DictationOrigin? = nil, documentID: UUID? = nil) {
         self.lastInsertedRequestID = lastInsertedRequestID
@@ -110,6 +109,11 @@ public struct KeyboardDictationMachine: Sendable {
         requestID != abandonedRequestID && origin?.permits(requestID, in: documentID) == true
     }
 
+    public var awaitsDocumentID: Bool {
+        guard state == .idle, documentID == nil, let origin, origin.documentID != nil, !origin.isAbandoned else { return false }
+        return origin.requestID != lastInsertedRequestID && origin.requestID != abandonedRequestID
+    }
+
     private mutating func micTapped(newID: UUID, at now: Date) -> [KeyboardDictationEffect] {
         switch state {
         case .idle, .error:
@@ -141,17 +145,12 @@ public struct KeyboardDictationMachine: Sendable {
         case .recording, .transcribing:
             if !hostAlive { state = .error(message: KeyboardDictationMessages.hostStopped) }
             return []
-        case .idle:
-            guard hostAlive, documentID != nil, let snapshot = deferredSnapshot else { return [] }
-            apply(snapshot, hostAlive: hostAlive, at: now)
-            return []
-        case .error:
+        case .idle, .error:
             return []
         }
     }
 
     private mutating func apply(_ snapshot: SessionSnapshot, hostAlive: Bool, at now: Date) {
-        deferredSnapshot = nil
         let ownID = state.requestID
         let matches = snapshot.requestID != nil && snapshot.requestID == ownID
 
@@ -172,13 +171,11 @@ public struct KeyboardDictationMachine: Sendable {
             state = .idle
 
         case (.recording, .idle) where hostAlive:
-            guard let id = snapshot.requestID, canAdopt(id) else { return deferUntilDocumentIsKnown(snapshot) }
+            guard let id = snapshot.requestID, canAdopt(id) else { return }
             state = .recording(requestID: id, startedAt: snapshot.recordingStartedAt ?? now)
 
         case (.transcribing, .idle) where hostAlive:
-            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else {
-                return deferUntilDocumentIsKnown(snapshot)
-            }
+            guard let id = snapshot.requestID, id != lastInsertedRequestID, canAdopt(id) else { return }
             state = .transcribing(requestID: id, since: now)
 
         default:
@@ -186,13 +183,9 @@ public struct KeyboardDictationMachine: Sendable {
         }
     }
 
-    private mutating func deferUntilDocumentIsKnown(_ snapshot: SessionSnapshot) {
-        if documentID == nil { deferredSnapshot = snapshot }
-    }
-
     private mutating func deliver(_ result: DictationResult) -> [KeyboardDictationEffect] {
         let id = result.requestID
-        guard id == state.requestID, id != lastInsertedRequestID else { return [] }
+        guard id == state.requestID || (state == .idle && canAdopt(id)), id != lastInsertedRequestID else { return [] }
         let consumed = KeyboardDictationEffect.discardResult(requestID: id)
         if let message = result.errorMessage {
             state = .error(message: message)
