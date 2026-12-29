@@ -95,4 +95,15 @@ final class RecordingPoster: IPCPosting {
         #expect(IPCNotification.start.name == "pl.coderoad.voicebar.ipc.start")
         #expect(Set(IPCNotification.allCases.map(\.name)).count == IPCNotification.allCases.count)
     }
+
+    @Test func clearKeyboardStatusRemovesStoredStatus() throws {
+        let store = try AppGroupStore(directory: directory)
+        let keyboard = KeyboardIPCClient(store: store, poster: RecordingPoster())
+        let host = HostIPCServer(store: store, poster: RecordingPoster())
+        let status = KeyboardStatus(hasFullAccess: true, lastSeen: t0)
+        try keyboard.reportStatus(status)
+        #expect(host.keyboardStatus() == status)
+        host.clearKeyboardStatus()
+        #expect(host.keyboardStatus() == nil)
+    }
 }

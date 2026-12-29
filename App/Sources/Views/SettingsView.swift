@@ -79,6 +79,7 @@ struct SettingsView: View {
 
             Section {
                 Button("Uruchom konfigurację ponownie") {
+                    coordinator.clearKeyboardStatus()
                     coordinator.settingsStore.update { $0.onboardingCompleted = false }
                     settings = coordinator.settingsStore.load()
                 }
